@@ -387,7 +387,7 @@ renderAbas(); renderFormatos(); renderLista();
   </div>
   <div id="jogo-cobrinha">
     <canvas id="telaCobrinha" width="400" height="400" style="max-width:100%;background:#0b1120;border-radius:12px;border:1px solid #263354"></canvas>
-    <p style="color:#93a1ba;font-size:14px">Setas ou WASD para mover · Pontos: <b id="pontosCobrinha" style="color:#fff">0</b> · Recorde: <b id="recordeCobrinha" style="color:#fff">0</b></p>
+    <p style="color:#93a1ba;font-size:14px">Setas ou WASD para mover · as paredes são portais: atravesse e saia do outro lado · Pontos: <b id="pontosCobrinha" style="color:#fff">0</b> · Recorde: <b id="recordeCobrinha" style="color:#fff">0</b></p>
     <button class="btn btn-sec" style="padding:9px 18px;font-size:14px" onclick="iniciarCobrinha()">▶ Jogar</button>
   </div>
   <div id="jogo-memoria" style="display:none">
@@ -417,8 +417,8 @@ function iniciarCobrinha(){
 }
 function novaComida(){ comida={x:Math.floor(Math.random()*20),y:Math.floor(Math.random()*20)}; }
 function passoCobra(){
-  const cabeca={x:cobra[0].x+direcao.x, y:cobra[0].y+direcao.y};
-  if(cabeca.x<0||cabeca.y<0||cabeca.x>=20||cabeca.y>=20||cobra.some(p=>p.x===cabeca.x&&p.y===cabeca.y)){
+  const cabeca={x:(cobra[0].x+direcao.x+20)%20, y:(cobra[0].y+direcao.y+20)%20};
+  if(cobra.some(p=>p.x===cabeca.x&&p.y===cabeca.y)){
     clearInterval(timerCobra);
     if(pontos>recordeCobra){recordeCobra=pontos;localStorage.setItem("recordeCobrinha",pontos);
       document.getElementById("recordeCobrinha").textContent=pontos;}
