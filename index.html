@@ -392,7 +392,7 @@ renderAbas(); renderFormatos(); renderLista();
   </div>
   <div id="jogo-memoria" style="display:none">
     <div id="gradeMemoria" style="display:grid;grid-template-columns:repeat(4,72px);gap:10px"></div>
-    <p style="color:#93a1ba;font-size:14px">Pares encontrados: <b id="paresMemoria" style="color:#fff">0</b>/8 · Tentativas: <b id="tentativasMemoria" style="color:#fff">0</b></p>
+    <p style="color:#93a1ba;font-size:14px">Pares encontrados: <b id="paresMemoria" style="color:#fff">0</b>/8 · Tentativas: <b id="tentativasMemoria" style="color:#fff">0</b> · Tempo: <b id="tempoMemoria" style="color:#fff">0:00</b></p>
     <button class="btn btn-sec" style="padding:9px 18px;font-size:14px" onclick="iniciarMemoria()">🔀 Embaralhar de novo</button>
   </div>
   <div id="jogo-reflexo" style="display:none">
@@ -449,11 +449,17 @@ document.addEventListener("keydown",e=>{
   e.preventDefault();
 });
 /* Memória */
-let cartasViradas=[], pares=0, tentativas=0, travado=false;
+let cartasViradas=[], pares=0, tentativas=0, travado=false, inicioMemoria=0, timerMemoria=null;
 function iniciarMemoria(){
   const emojis=["🎬","🍿","🎮","⚽","🚀","🎵","🍕","🐱"];
   const baralho=[...emojis,...emojis].sort(()=>Math.random()-.5);
   pares=0; tentativas=0; cartasViradas=[];
+  inicioMemoria=Date.now(); clearInterval(timerMemoria);
+  document.getElementById("tempoMemoria").textContent="0:00";
+  timerMemoria=setInterval(()=>{
+    const seg=Math.floor((Date.now()-inicioMemoria)/1000);
+    document.getElementById("tempoMemoria").textContent=Math.floor(seg/60)+":"+String(seg%60).padStart(2,"0");
+  },500);
   document.getElementById("paresMemoria").textContent=0;
   document.getElementById("tentativasMemoria").textContent=0;
   document.getElementById("gradeMemoria").innerHTML=baralho.map(e=>
@@ -469,7 +475,10 @@ function virarCarta(btn){
     if(a.dataset.emoji===b.dataset.emoji){
       pares++; document.getElementById("paresMemoria").textContent=pares;
       a.style.background=b.style.background="#14532d";
-      if(pares===8) setTimeout(()=>alert("Você venceu em "+tentativas+" tentativas! 🎉"),300);
+      if(pares===8){ clearInterval(timerMemoria);
+        const seg=Math.floor((Date.now()-inicioMemoria)/1000);
+        const tempoTxt=Math.floor(seg/60)+":"+String(seg%60).padStart(2,"0");
+        setTimeout(()=>alert("Você venceu em "+tentativas+" tentativas e "+tempoTxt+"! 🎉"),300); }
     } else { travado=true;
       setTimeout(()=>{a.textContent=b.textContent="?";a.style.background=b.style.background="#1d2a44";travado=false;},750);
     }
