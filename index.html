@@ -454,12 +454,8 @@ function iniciarMemoria(){
   const emojis=["🎬","🍿","🎮","⚽","🚀","🎵","🍕","🐱"];
   const baralho=[...emojis,...emojis].sort(()=>Math.random()-.5);
   pares=0; tentativas=0; cartasViradas=[];
-  inicioMemoria=Date.now(); clearInterval(timerMemoria);
+  inicioMemoria=0; clearInterval(timerMemoria); timerMemoria=null;
   document.getElementById("tempoMemoria").textContent="0:00";
-  timerMemoria=setInterval(()=>{
-    const seg=Math.floor((Date.now()-inicioMemoria)/1000);
-    document.getElementById("tempoMemoria").textContent=Math.floor(seg/60)+":"+String(seg%60).padStart(2,"0");
-  },500);
   document.getElementById("paresMemoria").textContent=0;
   document.getElementById("tentativasMemoria").textContent=0;
   document.getElementById("gradeMemoria").innerHTML=baralho.map(e=>
@@ -467,6 +463,11 @@ function iniciarMemoria(){
 }
 function virarCarta(btn){
   if(travado||btn.textContent!=="?")return;
+  if(!inicioMemoria){ inicioMemoria=Date.now();
+    timerMemoria=setInterval(()=>{
+      const seg=Math.floor((Date.now()-inicioMemoria)/1000);
+      document.getElementById("tempoMemoria").textContent=Math.floor(seg/60)+":"+String(seg%60).padStart(2,"0");
+    },500); }
   btn.textContent=btn.dataset.emoji; btn.style.background="#263354";
   cartasViradas.push(btn);
   if(cartasViradas.length===2){
