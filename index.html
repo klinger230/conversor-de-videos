@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Conversor de Vídeos Online Grátis — sem enviar seus arquivos</title>
+<meta name="description" content="Converta vídeos grátis no navegador: MP4, MKV, WebM, MP3, GIF e mais. Seus arquivos não saem do seu computador.">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Segoe UI", system-ui, sans-serif; }
+  body { background: #171b26; color: #eef2f9; min-height: 100vh; }
+  header { display: flex; align-items: center; gap: 16px; padding: 16px 22px 8px; }
+  .btn-add { background: #2b3247; color: #fff; border: 1px solid #3a435f; border-radius: 10px;
+             padding: 12px 22px; font-size: 15px; font-weight: 600; cursor: pointer; transition: .15s; }
+  .btn-add:hover { background: #36405c; }
+  h1 { font-size: 21px; font-weight: 700; }
+  .sub { color: #93a1ba; font-size: 13px; margin-top: 2px; }
+  .meta { display: flex; gap: 28px; padding: 10px 24px; color: #aeb9cf; font-size: 14px; }
+  .meta b { color: #eef2f9; }
+  #lista { padding: 4px 18px; display: flex; flex-direction: column; gap: 10px; min-height: 300px; }
+  .vazio { border: 2px dashed #333d57; border-radius: 16px; min-height: 290px; display: flex;
+           flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: #93a1ba; }
+  .vazio .icone { width: 84px; height: 84px; border-radius: 50%; background: #232a3d; display: flex;
+                  align-items: center; justify-content: center; font-size: 40px; color: #7aa2ff; }
+  .vazio .grande { font-size: 19px; color: #dbe4f4; font-weight: 600; }
+  .card { display: flex; align-items: center; gap: 18px; background: #212839; border: 1px solid #2e3750;
+          border-radius: 14px; padding: 12px 16px; }
+  .card img { width: 150px; height: 84px; object-fit: cover; border-radius: 8px; background: #12151f; }
+  .card .nome { font-weight: 700; font-size: 16px; margin-bottom: 6px; word-break: break-all; }
+  .card .info { color: #93a1ba; font-size: 13px; line-height: 1.7; }
+  .card .seta { color: #7aa2ff; font-size: 22px; font-weight: 700; }
+  .card .saida { flex: 1; background: #1a2030; border: 1px solid #2b3449; border-radius: 10px; padding: 12px 16px; }
+  .card .saida .nome { color: #fff; }
+  .card .x { background: transparent; border: 0; color: #93a1ba; font-size: 18px; cursor: pointer; padding: 8px; }
+  .card .x:hover { color: #fff; }
+  .abas { display: flex; gap: 6px; padding: 16px 22px 0; }
+  .aba { background: transparent; color: #aeb9cf; border: 0; border-bottom: 3px solid transparent;
+         padding: 10px 20px; font-size: 15px; cursor: pointer; }
+  .aba.ativa { color: #fff; border-bottom-color: #7aa2ff; font-weight: 700; }
+  .formatos { display: flex; gap: 12px; padding: 16px 22px; overflow-x: auto; background: #1c2233;
+              margin: 0 18px; border-radius: 14px; border: 1px solid #2a3249; }
+  .fmt { min-width: 122px; height: 104px; background: #242c42; border: 2px solid #313b57; border-radius: 14px;
+         color: #dbe4f4; cursor: pointer; display: flex; flex-direction: column; align-items: center;
+         justify-content: center; gap: 6px; transition: .15s; }
+  .fmt:hover { background: #2c3652; transform: translateY(-2px); }
+  .fmt.ativo { border-color: #7aa2ff; background: #2a3a63; box-shadow: 0 0 0 1px #7aa2ff, 0 8px 24px rgba(90,130,255,.25); }
+  .fmt .sigla { font-size: 24px; font-weight: 800; letter-spacing: .5px; }
+  .fmt .desc { font-size: 12px; color: #93a1ba; text-align: center; padding: 0 6px; }
+  .opcoes { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: center; padding: 16px 24px 4px; color: #aeb9cf; font-size: 14px; }
+  select, input[type=text] { background: #232a3d; color: #eef2f9; border: 1px solid #333d57; border-radius: 8px;
+                             padding: 8px 10px; font-size: 14px; }
+  .progresso { margin: 14px 22px 0; height: 12px; background: #242c42; border-radius: 99px; overflow: hidden; }
+  .progresso > div { height: 100%; width: 0; background: linear-gradient(90deg, #5b8cff, #8fb3ff);
+                     border-radius: 99px; transition: width .3s; }
+  #status { padding: 10px 24px; color: #aeb9cf; font-size: 14px; min-height: 40px; }
+  footer { display: flex; justify-content: flex-end; gap: 12px; padding: 6px 22px 22px; }
+  .btn { border: 0; border-radius: 12px; padding: 15px 30px; font-size: 16px; font-weight: 700; cursor: pointer; transition: .15s; }
+  .btn-sec { background: #2b3247; color: #dbe4f4; }
+  .btn-sec:hover { background: #36405c; }
+  .btn-main { background: linear-gradient(180deg, #7aa2ff, #5b8cff); color: #fff; min-width: 220px;
+              box-shadow: 0 10px 28px rgba(91,140,255,.35); }
+  .btn-main:hover { filter: brightness(1.08); }
+  .btn:disabled { opacity: .45; cursor: default; }
+  label.chk { display: flex; align-items: center; gap: 7px; cursor: pointer; }
+</style>
+</head>
+<body>
+<header>
+  <button class="btn-add" onclick="adicionar()">+ Adicionar mídia</button>
+  <div>
+    <h1>Conversor de Vídeos Online</h1>
+    <div class="sub">Grátis e privado: a conversão roda no seu navegador, seus arquivos não são enviados para nenhum servidor</div>
+  </div>
+</header>
+<div class="meta">
+  <span>Arquivos selecionados: <b id="qtd">0</b></span>
+  <span>Tamanho total: <b id="tam">0 MB</b></span>
+  <span>Formato de saída: <b id="fmtAtual">MP4</b></span>
+</div>
+
+<div id="lista">
+  <div class="vazio" id="vazio">
+    <div class="icone">+</div>
+    <div class="grande">Arraste seus vídeos para cá</div>
+    <div>ou clique em “Adicionar mídia” para escolher os arquivos</div>
+  </div>
+</div>
+
+<div class="abas" id="abas"></div>
+<div class="formatos" id="formatos"></div>
+
+<div class="opcoes">
+  <label>Preset
+    <select id="preset" onchange="aplicarPreset()">
+      <option>Personalizado</option>
+      <option value="mp4|leve|720p">WhatsApp (MP4 leve 720p)</option>
+      <option value="mp4|alta|1080p">YouTube (MP4 alta 1080p)</option>
+      <option value="mp4|media|480p">Celular (MP4 480p)</option>
+      <option value="mp4|alta|original">TV / Pen drive (MP4 alta)</option>
+      <option value="mp3|alta|original">Só o áudio (MP3)</option>
+    </select>
+  </label>
+  <label>Qualidade
+    <select id="qualidade"><option>maxima</option><option selected>alta</option><option>media</option><option>leve</option></select>
+  </label>
+  <label>Resolução
+    <select id="resolucao"><option selected>original</option><option>1080p</option><option>720p</option><option>480p</option><option>360p</option></select>
+  </label>
+  <span style="color:#93a1ba">O arquivo convertido é baixado automaticamente ao terminar.</span>
+</div>
+<div class="opcoes">
+  <b style="color:#dbe4f4">Editar:</b>
+  <label>Cortar de <input type="text" id="inicio" size="7" placeholder="mm:ss"></label>
+  <label>até <input type="text" id="fim" size="7" placeholder="mm:ss"></label>
+  <label>Velocidade
+    <select id="velocidade"><option>0.5x</option><option>0.75x</option><option selected>1x</option><option>1.25x</option><option>1.5x</option><option>2x</option></select>
+  </label>
+  <label>Rotação
+    <select id="rotacao"><option>Nenhuma</option><option>90 graus</option><option>180 graus</option><option>270 graus</option></select>
+  </label>
+  <label>Volume
+    <select id="volume"><option>50%</option><option selected>100%</option><option>150%</option><option>200%</option></select>
+  </label>
+  <label class="chk"><input type="checkbox" id="semAudio"> Remover áudio</label>
+</div>
+
+<div class="progresso"><div id="barra"></div></div>
+<div id="status">Adicione vídeos e clique em Converter.</div>
+
+<footer>
+  <button class="btn btn-sec" id="btnCancelar" disabled onclick="cancelar()">Cancelar</button>
+  <button class="btn btn-sec" id="btnJuntar" onclick="juntar()">Juntar vídeos num só</button>
+  <button class="btn btn-main" id="btnConverter" onclick="converter()">Converter</button>
+</footer>
+
+<input type="file" id="seletor" multiple accept="video/*,audio/*,image/*" style="display:none">
+<script type="module">
+import { FFmpeg } from "https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/esm/index.js";
+import { fetchFile, toBlobURL } from "https://unpkg.com/@ffmpeg/util@0.12.1/dist/esm/index.js";
+
+const FORMATOS = {
+  mp4:["MP4","H.264 · toca em tudo"], mkv:["MKV","filmes e séries"], webm:["WEBM","leve p/ web"],
+  avi:["AVI","clássico"], mov:["MOV","Apple"], wmv:["WMV","Windows"], gif:["GIF","animado"],
+  mp3:["MP3","só o áudio"], wav:["WAV","sem perda"], ogg:["OGG","áudio leve"],
+  flac:["FLAC","alta fidelidade"], m4a:["M4A","Apple áudio"],
+  jpg:["JPG","imagem"], png:["PNG","sem perda"], webp:["WEBP","web leve"], bmp:["BMP","clássico"]
+};
+const CATEGORIAS = {
+  "Populares":["mp4","mkv","avi","mov","mp3","gif","jpg","png"],
+  "Vídeo":["mp4","mkv","webm","avi","mov","wmv","gif"],
+  "Áudio":["mp3","wav","ogg","flac","m4a"],
+  "Imagens":["jpg","png","webp","bmp"],
+  "Dispositivos":["mp4","webm","mov","mp3"]
+};
+const CODECS = {
+  mp4:{tipo:"video",v:"libx264",a:"aac",extra:["-movflags","+faststart","-pix_fmt","yuv420p"]},
+  mkv:{tipo:"video",v:"libx264",a:"aac",extra:[]},
+  webm:{tipo:"video",v:"libvpx-vp9",a:"libopus",extra:[]},
+  avi:{tipo:"video",v:"mpeg4",a:"libmp3lame",extra:[]},
+  mov:{tipo:"video",v:"libx264",a:"aac",extra:["-pix_fmt","yuv420p"]},
+  wmv:{tipo:"video",v:"wmv2",a:"wmav2",extra:[]},
+  gif:{tipo:"gif"},
+  mp3:{tipo:"audio",a:"libmp3lame"}, wav:{tipo:"audio",a:"pcm_s16le"},
+  ogg:{tipo:"audio",a:"libvorbis"}, flac:{tipo:"audio",a:"flac"}, m4a:{tipo:"audio",a:"aac"},
+  jpg:{tipo:"imagem"}, png:{tipo:"imagem"}, webp:{tipo:"imagem"}, bmp:{tipo:"imagem"}
+};
+const QUALIDADES = {maxima:["16","slow"],alta:["20","medium"],media:["24","medium"],leve:["28","fast"]};
+const RESOLUCOES = {original:null,"1080p":"1920:-2","720p":"1280:-2","480p":"854:-2","360p":"640:-2"};
+
+let arquivos = [], formato = "mp4", categoria = "Populares";
+let ffmpeg = null, carregando = null, cancelado = false, inicioConv = 0, rotuloAtual = "";
+
+const $ = id => document.getElementById(id);
+function fmtTam(b){ if(b>=1e9) return (b/1e9).toFixed(2)+" GB"; if(b>=1e6) return (b/1e6).toFixed(1)+" MB"; return Math.round(b/1e3)+" KB"; }
+function fmtTempo(s){ s=Math.max(0,Math.round(s)); const m=Math.floor(s/60), r=s%60;
+  return String(m).padStart(2,"0")+":"+String(r).padStart(2,"0"); }
+
+window.renderAbas = function(){
+  $("abas").innerHTML = Object.keys(CATEGORIAS).map(c =>
+    `<button class="aba ${c===categoria?'ativa':''}" onclick="categoria='${c}';renderAbas();renderFormatos()">${c}</button>`).join("");
+};
+window.renderFormatos = function(){
+  $("formatos").innerHTML = CATEGORIAS[categoria].map(f =>
+    `<button class="fmt ${f===formato?'ativo':''}" onclick="selecionar('${f}')">
+       <span class="sigla">${FORMATOS[f][0]}</span><span class="desc">${FORMATOS[f][1]}</span></button>`).join("");
+};
+window.selecionar = function(f){ formato=f; $("fmtAtual").textContent=FORMATOS[f][0]; renderFormatos(); renderLista(); };
+window.aplicarPreset = function(){
+  const v = $("preset").value; if(!v.includes("|")) return;
+  const [f,q,r] = v.split("|"); $("qualidade").value=q; $("resolucao").value=r; selecionar(f);
+};
+function miniatura(file){
+  return new Promise(res => {
+    if(!file.type.startsWith("video")) return res("");
+    const v = document.createElement("video");
+    v.muted = true; v.src = URL.createObjectURL(file);
+    v.addEventListener("loadeddata", () => { v.currentTime = Math.min(1, v.duration/2 || 0); });
+    v.addEventListener("seeked", () => {
+      const c = document.createElement("canvas");
+      c.width = 300; c.height = Math.round(300 * v.videoHeight / v.videoWidth) || 170;
+      c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+      res(c.toDataURL("image/jpeg", .8));
+    });
+    v.addEventListener("error", () => res(""));
+    setTimeout(() => res(""), 4000);
+  });
+}
+async function adicionarArquivos(files){
+  for(const f of files){
+    if(arquivos.some(a => a.file.name===f.name && a.file.size===f.size)) continue;
+    arquivos.push({file:f, miniatura: await miniatura(f)});
+  }
+  renderLista();
+}
+window.adicionar = function(){ $("seletor").click(); };
+$("seletor").addEventListener("change", e => adicionarArquivos(e.target.files));
+document.addEventListener("dragover", e => e.preventDefault());
+document.addEventListener("drop", e => { e.preventDefault(); adicionarArquivos(e.dataTransfer.files); });
+window.remover = function(i){ arquivos.splice(i,1); renderLista(); };
+function renderLista(){
+  $("qtd").textContent = arquivos.length;
+  $("tam").textContent = fmtTam(arquivos.reduce((s,a)=>s+a.file.size,0));
+  if(!arquivos.length){
+    $("lista").innerHTML = `<div class="vazio"><div class="icone">+</div>
+      <div class="grande">Arraste seus vídeos para cá</div>
+      <div>ou clique em “Adicionar mídia” para escolher os arquivos</div></div>`;
+    return;
+  }
+  $("lista").innerHTML = arquivos.map((a,i) => `
+    <div class="card">
+      <img src="${a.miniatura}" alt="">
+      <div><div class="nome">${a.file.name}</div>
+        <div class="info">${(a.file.name.split(".").pop()||"").toUpperCase()} · ${fmtTam(a.file.size)}</div></div>
+      <div class="seta">➜</div>
+      <div class="saida"><div class="nome">${a.file.name.replace(/\.[^.]+$/,'')}.${formato}</div>
+        <div class="info">${FORMATOS[formato][0]} · ${FORMATOS[formato][1]}</div></div>
+      <button class="x" title="Remover" onclick="remover(${i})">✕</button>
+    </div>`).join("");
+}
+async function garantirFFmpeg(){
+  if(ffmpeg) return ffmpeg;
+  if(carregando) return carregando;
+  carregando = (async () => {
+    $("status").textContent = "Baixando o motor de conversão (só na primeira vez, ~30 MB)…";
+    const base = "https://unpkg.com/@ffmpeg/core@0.12.6/dist/esm";
+    ffmpeg = new FFmpeg();
+    ffmpeg.on("progress", ({progress}) => {
+      const pct = Math.min(99, Math.round(progress * 100));
+      $("barra").style.width = pct + "%";
+      const decorrido = (Date.now() - inicioConv) / 1000;
+      const restante = pct > 0 ? decorrido / (pct/100) - decorrido : 0;
+      $("status").textContent = `${rotuloAtual} - ${pct}%  |  decorrido ${fmtTempo(decorrido)}  |  faltam ~${fmtTempo(restante)}`;
+    });
+    await ffmpeg.load({
+      coreURL: await toBlobURL(`${base}/ffmpeg-core.js`, "text/javascript"),
+      wasmURL: await toBlobURL(`${base}/ffmpeg-core.wasm`, "application/wasm")
+    });
+    return ffmpeg;
+  })();
+  return carregando;
+}
+function argumentos(entrada, saida){
+  const f = CODECS[formato], args = ["-y"];
+  const inicio = $("inicio").value.trim(), fim = $("fim").value.trim();
+  if(inicio) args.push("-ss", inicio);
+  args.push("-i", entrada);
+  if(fim) args.push("-to", fim);
+  const vel = parseFloat($("velocidade").value);
+  const filtrosV = [], filtrosA = [];
+  if($("rotacao").value === "90 graus") filtrosV.push("transpose=1");
+  if($("rotacao").value === "270 graus") filtrosV.push("transpose=2");
+  if($("rotacao").value === "180 graus") filtrosV.push("hflip,vflip");
+  if(vel !== 1){ filtrosV.push(`setpts=PTS/${vel}`); filtrosA.push(`atempo=${vel}`); }
+  const escala = RESOLUCOES[$("resolucao").value];
+  if(f.tipo === "video" && escala) filtrosV.push(`scale=${escala}`);
+  if($("volume").value !== "100%") filtrosA.push(`volume=${parseInt($("volume").value)/100}`);
+  if(f.tipo === "audio"){
+    args.push("-vn","-c:a",f.a);
+    if(["mp3","ogg","m4a"].includes(formato)) args.push("-b:a","192k");
+    if(filtrosA.length) args.push("-af", filtrosA.join(","));
+  } else if(f.tipo === "imagem"){
+    args.push("-frames:v","1","-an");
+    if(escala) args.push("-vf", `scale=${escala}`);
+    if(formato === "jpg") args.push("-q:v","2");
+  } else if(f.tipo === "gif"){
+    args.push("-vf","fps=15,scale=640:-1:flags=lanczos,split[a][b];[a]palettegen[p];[b][p]paletteuse","-an");
+  } else {
+    const q = QUALIDADES[$("qualidade").value];
+    args.push("-c:v",f.v,"-crf",q[0],"-preset",q[1]);
+    if(filtrosV.length) args.push("-vf", filtrosV.join(","));
+    if($("semAudio").checked) args.push("-an");
+    else { args.push("-c:a",f.a,"-b:a","160k");
+           if(filtrosA.length) args.push("-af", filtrosA.join(",")); }
+    args.push(...f.extra);
+  }
+  args.push(saida);
+  return args;
+}
+function baixar(dados, nome){
+  const url = URL.createObjectURL(new Blob([dados]));
+  const a = document.createElement("a");
+  a.href = url; a.download = nome; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+function travar(v){
+  $("btnConverter").disabled = v; $("btnJuntar").disabled = v; $("btnCancelar").disabled = !v;
+}
+window.converter = async function(){
+  if(!arquivos.length){ alert("Adicione pelo menos um vídeo primeiro."); return; }
+  travar(true); cancelado = false;
+  try{
+    const ff = await garantirFFmpeg();
+    let ok = 0;
+    for(let i=0;i<arquivos.length;i++){
+      if(cancelado) break;
+      const {file} = arquivos[i];
+      const entrada = "entrada" + i + "." + (file.name.split(".").pop() || "mp4");
+      const saida = "saida" + i + "." + formato;
+      rotuloAtual = `Convertendo ${i+1}/${arquivos.length}: ${file.name}`;
+      inicioConv = Date.now(); $("barra").style.width = "0%";
+      $("status").textContent = rotuloAtual;
+      await ff.writeFile(entrada, await fetchFile(file));
+      const codigo = await ff.exec(argumentos(entrada, saida));
+      if(codigo === 0){
+        const dados = await ff.readFile(saida);
+        baixar(dados, file.name.replace(/\.[^.]+$/,'') + "." + formato);
+        ok++;
+      }
+      try{ await ff.deleteFile(entrada); await ff.deleteFile(saida); }catch(e){}
+    }
+    $("barra").style.width = "100%";
+    $("status").textContent = cancelado ? "Conversão cancelada."
+      : `Pronto! ${ok} de ${arquivos.length} arquivo(s) convertido(s) e baixado(s).`;
+  }catch(e){
+    $("status").textContent = "Algo deu errado: " + e.message +
+      " (vídeos muito grandes podem exceder a memória do navegador)";
+  }
+  travar(false);
+};
+window.juntar = async function(){
+  if(arquivos.length < 2){ alert("Adicione pelo menos 2 vídeos para juntar."); return; }
+  travar(true); cancelado = false;
+  try{
+    const ff = await garantirFFmpeg();
+    const args = ["-y"], partes = []; let rotulos = "";
+    for(let i=0;i<arquivos.length;i++){
+      const nome = "parte" + i + "." + (arquivos[i].file.name.split(".").pop() || "mp4");
+      await ff.writeFile(nome, await fetchFile(arquivos[i].file));
+      args.push("-i", nome);
+      partes.push(`[${i}:v]scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,fps=30,setsar=1[v${i}];[${i}:a]aresample=44100[a${i}]`);
+      rotulos += `[v${i}][a${i}]`;
+    }
+    const filtro = partes.join(";") + ";" + rotulos + `concat=n=${arquivos.length}:v=1:a=1[vout][aout]`;
+    args.push("-filter_complex", filtro, "-map","[vout]","-map","[aout]",
+              "-c:v","libx264","-crf","20","-preset","medium","-c:a","aac","-b:a","160k",
+              "-movflags","+faststart","videos_juntados.mp4");
+    rotuloAtual = "Juntando vídeos"; inicioConv = Date.now();
+    const codigo = await ff.exec(args);
+    if(codigo === 0){
+      baixar(await ff.readFile("videos_juntados.mp4"), "videos_juntados.mp4");
+      $("barra").style.width = "100%";
+      $("status").textContent = "Vídeos juntados e baixados!";
+    } else $("status").textContent = "Não consegui juntar (algum vídeo pode não ter áudio).";
+  }catch(e){ $("status").textContent = "Algo deu errado: " + e.message; }
+  travar(false);
+};
+window.cancelar = function(){
+  cancelado = true;
+  if(ffmpeg){ ffmpeg.terminate(); ffmpeg = null; carregando = null; }
+  $("status").textContent = "Conversão cancelada.";
+  travar(false);
+};
+renderAbas(); renderFormatos(); renderLista();
+</script>
+</body>
+</html>
