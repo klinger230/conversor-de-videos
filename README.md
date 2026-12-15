@@ -24,3 +24,4 @@ Vídeos muito grandes ou longos podem exceder a memória do navegador.
 Para esses casos, use a versão de programa para Windows (sem limites de tamanho).
 
 Feito com [FFmpeg.wasm](https://ffmpegwasm.netlify.app/).
+
