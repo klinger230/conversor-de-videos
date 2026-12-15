@@ -99,6 +99,13 @@
     #gradeMemoria button { height: 64px !important; }
     #telaCobrinha { width: 100%; height: auto; touch-action: none; }
   }
+
+  .categoria-mobile { display: none; }
+  @media (max-width: 640px) {
+    .abas { display: none; }
+    .categoria-mobile { display: flex; flex-direction: column; gap: 6px; padding: 16px 16px 12px; color: #aeb9cf; font-size: 14px; }
+    .categoria-mobile select { width: 100%; padding: 13px; font-size: 16px; border-radius: 10px; }
+  }
 </style>
 </head>
 <body>
@@ -130,6 +137,7 @@
 </div>
 
 <div class="abas" id="abas"></div>
+<div class="categoria-mobile"><label for="categoriaMobile">Categoria</label><select id="categoriaMobile" onchange="trocarCategoria(this.value)"></select></div>
 <div class="formatos" id="formatos"></div>
 
 <div class="opcoes">
@@ -218,9 +226,12 @@ function fmtTam(b){ if(b>=1e9) return (b/1e9).toFixed(2)+" GB"; if(b>=1e6) retur
 function fmtTempo(s){ s=Math.max(0,Math.round(s)); const m=Math.floor(s/60), r=s%60;
   return String(m).padStart(2,"0")+":"+String(r).padStart(2,"0"); }
 
+window.trocarCategoria = function(c){ categoria=c; renderAbas(); renderFormatos(); };
 window.renderAbas = function(){
   $("abas").innerHTML = Object.keys(CATEGORIAS).map(c =>
-    `<button class="aba ${c===categoria?'ativa':''}" onclick="categoria='${c}';renderAbas();renderFormatos()">${c}</button>`).join("");
+    `<button class="aba ${c===categoria?'ativa':''}" onclick="trocarCategoria('${c}')">${c}</button>`).join("");
+  $("categoriaMobile").innerHTML = Object.keys(CATEGORIAS).map(c =>
+    `<option ${c===categoria?'selected':''}>${c}</option>`).join("");
 };
 window.renderFormatos = function(){
   $("formatos").innerHTML = CATEGORIAS[categoria].map(f =>
