@@ -2,6 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Conversor de Vídeos Online Grátis — sem enviar seus arquivos</title>
 <meta name="description" content="Converta vídeos grátis no navegador: MP4, MKV, WebM, MP3, GIF e mais. Seus arquivos não saem do seu computador.">
 <style>
@@ -60,6 +61,44 @@
   .btn-main:hover { filter: brightness(1.08); }
   .btn:disabled { opacity: .45; cursor: default; }
   label.chk { display: flex; align-items: center; gap: 7px; cursor: pointer; }
+
+  /* versão mobile de verdade */
+  @media (max-width: 640px) {
+    header { flex-direction: column; align-items: stretch; gap: 12px; padding: 16px 16px 4px; }
+    .btn-add { width: 100%; padding: 15px; font-size: 16px; }
+    h1 { font-size: 20px; }
+    .sub { font-size: 13px; line-height: 1.5; }
+    .meta { flex-wrap: wrap; gap: 6px 18px; padding: 10px 16px; font-size: 13px; }
+    .aviso { margin: 10px 16px !important; }
+    #lista { padding: 4px 16px; min-height: 0; }
+    .vazio { min-height: 210px; padding: 24px 18px; text-align: center; }
+    .vazio .icone { width: 64px; height: 64px; font-size: 32px; }
+    .vazio .grande { font-size: 17px; }
+    .card { flex-wrap: wrap; gap: 12px; padding: 14px; }
+    .card img { width: 100%; height: auto; aspect-ratio: 16/9; }
+    .card .seta { transform: rotate(90deg); margin: 0 auto; }
+    .card .saida { flex: 1 1 100%; }
+    .card .x { margin-left: auto; font-size: 20px; padding: 10px; }
+    .abas { padding: 14px 16px 0; overflow-x: auto; }
+    .aba { padding: 10px 14px; white-space: nowrap; }
+    .formatos { margin: 0 16px; padding: 14px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; overflow: visible; }
+    .fmt { min-width: 0; height: 88px; }
+    .fmt .sigla { font-size: 19px; }
+    .fmt .desc { font-size: 11px; }
+    .opcoes { padding: 14px 16px 0; gap: 12px; }
+    .opcoes label { flex: 1 1 44%; display: flex; flex-direction: column; gap: 6px; }
+    .opcoes label.chk { flex-direction: row; align-items: center; flex: 1 1 100%; padding: 6px 0; }
+    select, input[type=text] { width: 100%; padding: 11px; font-size: 15px; }
+    .progresso { margin: 16px 16px 0; }
+    #status { padding: 10px 16px; }
+    footer { flex-direction: column; padding: 8px 16px 24px; }
+    footer .btn { width: 100%; padding: 16px; }
+    .btn-main { min-width: 0; order: -1; }
+    .jogos { margin: 26px 16px 24px !important; padding: 18px !important; }
+    #gradeMemoria { grid-template-columns: repeat(4, 1fr) !important; }
+    #gradeMemoria button { height: 64px !important; }
+    #telaCobrinha { width: 100%; height: auto; touch-action: none; }
+  }
 </style>
 </head>
 <body>
@@ -76,7 +115,7 @@
   <span>Formato de saída: <b id="fmtAtual">MP4</b></span>
 </div>
 
-<div style="background:#1d2a44;border:1px solid #2b3d63;border-radius:12px;padding:12px 16px;margin:14px 0;font-size:14px;color:#c7d3ea;line-height:1.5">
+<div class="aviso" style="background:#1d2a44;border:1px solid #2b3d63;border-radius:12px;padding:12px 16px;margin:14px 0;font-size:14px;color:#c7d3ea;line-height:1.5">
   <strong style="color:#fff">Antes de começar:</strong> na primeira conversão, o site baixa o motor de conversão
   (cerca de <strong>30 MB</strong>), que fica guardado no cache do navegador — nas próximas vezes ele abre na hora.
   Vídeos muito grandes ou muito longos podem causar <strong>travamentos</strong> ou falhar, dependendo da memória do
@@ -377,7 +416,7 @@ window.cancelar = function(){
 renderAbas(); renderFormatos(); renderLista();
 </script>
 
-<div style="margin-top:34px;background:#141b2e;border:1px solid #263354;border-radius:16px;padding:22px">
+<div class="jogos" style="margin-top:34px;background:#141b2e;border:1px solid #263354;border-radius:16px;padding:22px">
   <h2 style="margin:0 0 4px;font-size:22px">🎮 Enquanto converte, joga um pouquinho</h2>
   <p style="color:#93a1ba;margin:0 0 16px;font-size:14.5px">A conversão continua rodando — escolha um joguinho pra passar o tempo:</p>
   <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:18px">
@@ -506,6 +545,20 @@ function cliqueReflexo(){
     area.innerHTML="⚡ "+tempo+" ms!<br><span style='font-size:14px;color:#93a1ba'>Clique para jogar de novo</span>";
   }
 }
+
+/* cobrinha no toque: deslize o dedo na direção */
+(function(){
+  var tela=document.getElementById("telaCobrinha"), x0=0, y0=0;
+  tela.addEventListener("touchstart",function(e){x0=e.touches[0].clientX;y0=e.touches[0].clientY;},{passive:true});
+  tela.addEventListener("touchmove",function(e){
+    e.preventDefault();
+    var dx=e.touches[0].clientX-x0, dy=e.touches[0].clientY-y0;
+    if(Math.abs(dx)<24&&Math.abs(dy)<24)return;
+    if(Math.abs(dx)>Math.abs(dy)){ if(direcao.y!==0||direcao.x===0) direcao={x:dx>0?1:-1,y:0}; }
+    else { if(direcao.x!==0||direcao.y===0) direcao={x:0,y:dy>0?1:-1}; }
+    x0=e.touches[0].clientX; y0=e.touches[0].clientY;
+  },{passive:false});
+})();
 </script>
 </body>
 </html>
