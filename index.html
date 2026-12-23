@@ -1035,6 +1035,23 @@
       color: var(--text-muted); font-size: 16px; line-height: 1; flex: none;
     }
 
+    /* Erros de conversão: falha nunca mais em silêncio */
+    .erros-conversao { display: none; flex-direction: column; gap: 10px; margin-top: 12px; }
+    .erros-conversao.tem-erros { display: flex; }
+    .erro-item {
+      border: 1px solid rgba(239, 68, 68, 0.55); border-radius: var(--r-md);
+      background: rgba(239, 68, 68, 0.10); padding: 12px 14px;
+      font-size: 14px; line-height: 1.5; overflow-wrap: anywhere;
+    }
+    .erro-item b { display: block; margin-bottom: 2px; }
+    .erro-item details { margin-top: 8px; }
+    .erro-item summary { cursor: pointer; font-size: 13px; font-weight: 700; }
+    .erro-item pre {
+      margin: 8px 0 0; padding: 10px; border-radius: 8px; max-height: 220px;
+      overflow: auto; white-space: pre-wrap; word-break: break-word;
+      background: rgba(0, 0, 0, 0.35); font-size: 11.5px; line-height: 1.45;
+    }
+
     /* Botões com Ripple & Shimmer */
     .btn {
       position: relative;
@@ -1700,6 +1717,7 @@
         <span class="downloads-titulo">Pronto! Se o download não começou sozinho, clica no botão verde:</span>
         <div id="downloadsLista"></div>
       </div>
+      <div class="erros-conversao" id="errosConversao" aria-live="polite"></div>
     </section>
 
     <!-- 7. ARCADE LOUNGE -->
@@ -1987,6 +2005,7 @@
     let cancelado = false;
     let inicioConv = 0;
     let rotuloAtual = "";
+    let logFFmpeg = []; // últimas linhas do motor, para explicar falhas
 
     function renderAbas() {
       const container = $("catTabs");
@@ -2199,6 +2218,10 @@
         $("status").textContent = "Baixando o motor de conversão (só na primeira vez, ~30 MB)…";
         const base = "https://unpkg.com/@ffmpeg/core@0.12.6/dist/esm";
         ffmpeg = new FFmpeg();
+        ffmpeg.on("log", ({ message }) => {
+          logFFmpeg.push(message);
+          if (logFFmpeg.length > 300) logFFmpeg.shift();
+        });
         ffmpeg.on("progress", ({ progress }) => {
           const pct = Math.min(99, Math.max(0, Math.round(progress * 100)));
           $("barra").style.width = pct + "%";
@@ -2235,6 +2258,9 @@
 
       const escala = RESOLUCOES[$("resolucao").value];
       if (f.tipo === "video" && escala) filtrosV.push(`scale=${escala}`);
+      // Codecs de vídeo exigem largura/altura pares: sem resolução escolhida,
+      // garante par (vídeo com dimensão ímpar falhava em silêncio).
+      if (f.tipo === "video" && !escala) filtrosV.push("scale=trunc(iw/2)*2:trunc(ih/2)*2");
       if ($("volume").value !== "100%") filtrosA.push(`volume=${parseInt($("volume").value, 10) / 100}`);
 
       if (f.tipo === "audio") {
@@ -2270,7 +2296,7 @@
       const totalKbps = Math.floor(ALVO_BYTES * 8 / duration / 1000);
       let audioKbps = duration > 600 ? 64 : 96;
       if (audioKbps > totalKbps * 0.3) audioKbps = Math.max(32, Math.floor(totalKbps * 0.25));
-      const videoKbps = Math.max(60, totalKbps - audioKbps);
+      const videoKbps = Math.min(12000, Math.max(60, totalKbps - audioKbps));
       const maxW = videoKbps >= 2500 ? 1280 : videoKbps >= 1200 ? 960 : videoKbps >= 600 ? 854 : 640;
       return { videoKbps, audioKbps, maxW };
     }
@@ -2283,8 +2309,10 @@
         "-movflags", "+faststart", "-y", saida];
     }
     function argsTiktok(entrada, saida, W, H) {
+      // Fundo borrado feito em miniatura e ampliado depois: mesmo visual,
+      // muito menos memória/tempo no motor single-thread do navegador.
       const filtro = "[0:v]split[a][b];" +
-        "[a]scale=" + W + ":" + H + ":force_original_aspect_ratio=increase,crop=" + W + ":" + H + ",gblur=sigma=40,eq=brightness=-0.08[bg];" +
+        "[a]scale=" + (W / 4) + ":" + (H / 4) + ":force_original_aspect_ratio=increase,crop=" + (W / 4) + ":" + (H / 4) + ",gblur=sigma=12,scale=" + W + ":" + H + ",eq=brightness=-0.08[bg];" +
         "[b]scale=" + W + ":" + H + ":force_original_aspect_ratio=decrease:force_divisible_by=2[fg];" +
         "[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,format=yuv420p[v]";
       return ["-i", entrada, "-filter_complex", filtro, "-map", "[v]", "-map", "0:a?",
@@ -2372,6 +2400,55 @@
       a.remove();
     }
 
+    /* Falha explicada em português, a partir do log do motor */
+    function motivoProvavel() {
+      const log = logFFmpeg.join("\n");
+      if (/matches no streams|Stream specifier/i.test(log))
+        return "algum vídeo não tem a faixa esperada (geralmente falta o áudio). Para juntar, todos os vídeos precisam ter áudio; para converter, confira se o arquivo tem vídeo/áudio.";
+      if (/does not contain any stream/i.test(log))
+        return "o arquivo não tem o conteúdo desse formato (ex.: arquivo só de áudio convertido para vídeo, ou vídeo sem áudio convertido para MP3).";
+      if (/moov atom not found|Invalid data found|Error opening input|Invalid argument/i.test(log))
+        return "o arquivo parece corrompido, incompleto ou não é do formato que a extensão diz. Tente abrir ele num player para confirmar, ou converter a partir do arquivo original.";
+      if (/Unknown encoder|Encoder .* not found/i.test(log))
+        return "esse formato de saída não é suportado pelo motor no navegador. Tente MP4, MKV ou MP3.";
+      if (/Unknown decoder|Decoder .* not found|not currently supported|Unsupported codec/i.test(log))
+        return "o codec dentro do arquivo não é suportado pelo motor no navegador. Converter antes no programa do PC (MP4 comum) costuma resolver.";
+      if (/not divisible by 2/i.test(log))
+        return "a largura ou altura do vídeo é ímpar e o formato exige número par. Escolher uma resolução (720p, por exemplo) resolve.";
+      if (/Cannot allocate memory|Out of memory|memory access out of bounds|Aborted/i.test(log))
+        return "faltou memória no navegador (arquivo muito grande ou resolução muito alta para converter aqui). Tente o modo leve/menor resolução, ou o conversor do PC.";
+      if (/No space left/i.test(log))
+        return "faltou espaço de trabalho no navegador para esse arquivo. Tente um arquivo menor ou feche outras abas.";
+      return "o motor não conseguiu converter esse arquivo. O detalhe técnico abaixo ajuda a identificar; tentar outro formato de saída (MP4) ou menor resolução costuma resolver.";
+    }
+    function limparErros() {
+      const caixa = $("errosConversao");
+      if (caixa) { caixa.innerHTML = ""; caixa.classList.remove("tem-erros"); }
+    }
+    function mostrarErro(nomeArquivo, detalheExtra) {
+      const caixa = $("errosConversao");
+      if (!caixa) return;
+      const item = document.createElement("div");
+      item.className = "erro-item";
+      const titulo = document.createElement("b");
+      titulo.textContent = "Não consegui converter: " + nomeArquivo;
+      const motivo = document.createElement("span");
+      motivo.textContent = "Motivo provável: " + (detalheExtra || motivoProvavel());
+      const detalhes = document.createElement("details");
+      const resumo = document.createElement("summary");
+      resumo.textContent = "Ver detalhe técnico";
+      const pre = document.createElement("pre");
+      pre.textContent = logFFmpeg.slice(-25).join("\n") || "(sem log do motor)";
+      detalhes.appendChild(resumo);
+      detalhes.appendChild(pre);
+      item.appendChild(titulo);
+      item.appendChild(motivo);
+      item.appendChild(detalhes);
+      caixa.appendChild(item);
+      caixa.classList.add("tem-erros");
+      item.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+
     function travar(v) {
       $("btnConverter").disabled = v;
       $("btnJuntar").disabled = v;
@@ -2382,9 +2459,10 @@
       if (!arquivos.length) { showToast("Adicione pelo menos um arquivo primeiro.", true); return; }
       travar(true);
       cancelado = false;
+      limparErros();
       try {
         const ff = await garantirFFmpeg();
-        let ok = 0;
+        let ok = 0, falhas = 0;
         for (let i = 0; i < arquivos.length; i++) {
           if (cancelado) break;
           const { file } = arquivos[i];
@@ -2392,42 +2470,70 @@
           const saida = "saida" + i + "." + (modoEspecial ? "mp4" : formato);
           rotuloAtual = `Convertendo ${i + 1}/${arquivos.length}: ${file.name}`;
           inicioConv = Date.now();
+          logFFmpeg = [];
           $("barra").style.width = "0%";
           $("pctLabel").textContent = "0%";
           $("status").textContent = rotuloAtual;
-          await ff.writeFile(entrada, await fetchFile(file));
-          let codigo;
-          if (modoEspecial === "whatsapp") {
-            const dur = await lerDuracao(file);
-            let plano = planoWhats(dur);
-            codigo = await ff.exec(argsWhats(entrada, saida, plano));
+          try {
+            await ff.writeFile(entrada, await fetchFile(file));
+            let codigo;
+            if (modoEspecial === "whatsapp") {
+              let dur;
+              try { dur = await lerDuracao(file); }
+              catch (_) {
+                falhas++;
+                mostrarErro(file.name, "não consegui ler a duração do vídeo para calcular o tamanho do WhatsApp. O arquivo pode estar corrompido ou num formato que o navegador não lê.");
+                continue;
+              }
+              let plano = planoWhats(dur);
+              codigo = await ff.exec(argsWhats(entrada, saida, plano));
+              if (codigo === 0) {
+                const dados = await ff.readFile(saida);
+                if (dados.byteLength > LIMITE_WHATS) {
+                  $("status").textContent = "Ficou um pouquinho acima de 60 MB; ajustando e tentando de novo…";
+                  const fator = Math.max(0.5, (ALVO_BYTES / dados.byteLength) * 0.95);
+                  plano = { videoKbps: Math.max(60, Math.floor(plano.videoKbps * fator)), audioKbps: plano.audioKbps, maxW: plano.maxW };
+                  codigo = await ff.exec(argsWhats(entrada, saida, plano));
+                }
+              }
+            } else if (modoEspecial) {
+              const leve = modoEspecial === "tiktok720";
+              codigo = await ff.exec(argsTiktok(entrada, saida, leve ? 720 : 1080, leve ? 1280 : 1920));
+            } else {
+              codigo = await ff.exec(argumentos(entrada, saida));
+            }
             if (codigo === 0) {
               const dados = await ff.readFile(saida);
-              if (dados.byteLength > LIMITE_WHATS) {
-                $("status").textContent = "Ficou um pouquinho acima de 60 MB; ajustando e tentando de novo…";
-                const fator = Math.max(0.5, (ALVO_BYTES / dados.byteLength) * 0.95);
-                plano = { videoKbps: Math.max(60, Math.floor(plano.videoKbps * fator)), audioKbps: plano.audioKbps, maxW: plano.maxW };
-                codigo = await ff.exec(argsWhats(entrada, saida, plano));
+              if (!dados.byteLength) {
+                falhas++;
+                mostrarErro(file.name, "o motor terminou sem gerar arquivo (saída vazia). Tente outro formato de saída.");
+              } else {
+                baixar(dados, file.name.replace(/\.[^.]+$/, "") +
+                  (modoEspecial === "whatsapp" ? "-whatsapp.mp4" : modoEspecial ? "-vertical-9x16.mp4" : "." + formato));
+                ok++;
               }
+            } else if (!cancelado) {
+              falhas++;
+              mostrarErro(file.name);
             }
-          } else if (modoEspecial) {
-            const leve = modoEspecial === "tiktok720";
-            codigo = await ff.exec(argsTiktok(entrada, saida, leve ? 720 : 1080, leve ? 1280 : 1920));
-          } else {
-            codigo = await ff.exec(argumentos(entrada, saida));
+          } catch (e) {
+            if (!cancelado) {
+              falhas++;
+              mostrarErro(file.name, "erro inesperado: " + e.message + " (vídeos muito grandes podem exceder a memória do navegador).");
+            }
+          } finally {
+            try { await ff.deleteFile(entrada); await ff.deleteFile(saida); } catch (_) {}
           }
-          if (codigo === 0) {
-            baixar(await ff.readFile(saida), file.name.replace(/\.[^.]+$/, "") +
-              (modoEspecial === "whatsapp" ? "-whatsapp.mp4" : modoEspecial ? "-vertical-9x16.mp4" : "." + formato));
-            ok++;
-          }
-          try { await ff.deleteFile(entrada); await ff.deleteFile(saida); } catch (_) {}
         }
         $("barra").style.width = cancelado ? "0%" : "100%";
         $("pctLabel").textContent = cancelado ? "0%" : "100%";
-        const msg = cancelado ? "Conversão cancelada." : `Pronto! ${ok} de ${arquivos.length} arquivo(s) convertido(s) e baixado(s).`;
+        let msg;
+        if (cancelado) msg = "Conversão cancelada.";
+        else if (falhas === 0) msg = `Pronto! ${ok} de ${arquivos.length} arquivo(s) convertido(s) e baixado(s).`;
+        else if (ok === 0) msg = "Não consegui converter nenhum arquivo. O motivo está logo abaixo.";
+        else msg = `Terminei: ${ok} arquivo(s) convertido(s) e ${falhas} falharam. O motivo está logo abaixo.`;
         $("status").textContent = msg;
-        showToast(msg, cancelado);
+        showToast(msg, cancelado || falhas > 0);
       } catch (e) {
         $("status").textContent = "Algo deu errado: " + e.message + " (vídeos muito grandes podem exceder a memória do navegador)";
         showToast("Erro na conversão", true);
@@ -2439,6 +2545,8 @@
       if (arquivos.length < 2) { showToast("Adicione pelo menos 2 vídeos para juntar.", true); return; }
       travar(true);
       cancelado = false;
+      limparErros();
+      logFFmpeg = [];
       try {
         const ff = await garantirFFmpeg();
         const args = ["-y"], partes = [];
@@ -2463,8 +2571,9 @@
           $("pctLabel").textContent = "100%";
           $("status").textContent = "Vídeos juntados e baixados!";
           showToast("Vídeos juntados com sucesso!");
-        } else {
-          $("status").textContent = "Não consegui juntar (algum vídeo pode não ter áudio).";
+        } else if (!cancelado) {
+          $("status").textContent = "Não consegui juntar os vídeos. O motivo está logo abaixo.";
+          mostrarErro("vídeos juntados");
           showToast("Não foi possível juntar os vídeos", true);
         }
       } catch (e) {
