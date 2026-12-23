@@ -1139,9 +1139,9 @@
 
     /* Cobrinha */
     #telaCobrinha {
-      width: min(560px, 100%);
+      width: min(960px, 100%);
       height: auto;
-      aspect-ratio: 1 / 1;
+      aspect-ratio: 5 / 3;
       border-radius: var(--r-lg);
       border: 1px solid var(--border-strong);
       background: #090C16;
@@ -1699,7 +1699,7 @@
           <span class="game-stat-pill">Pontos: <b id="pontosCobrinha">0</b></span>
           <span class="game-stat-pill">Recorde: <b id="recordeCobrinha">0</b></span>
         </div>
-        <canvas id="telaCobrinha" width="560" height="560"></canvas>
+        <canvas id="telaCobrinha" width="960" height="576"></canvas>
         <div class="dpad" aria-label="Controles direcionais">
           <button type="button" class="dpad-btn dpad-up" data-dir="up" aria-label="Cima">▲</button>
           <button type="button" class="dpad-btn dpad-left" data-dir="left" aria-label="Esquerda">◀</button>
@@ -2425,54 +2425,56 @@
     });
 
     /* Cobrinha */
-    const GRADE_COBRA = 28;
-    let cobra = [{ x: 14, y: 14 }], direcao = { x: 1, y: 0 }, comida = { x: 20, y: 14 }, pontos = 0, timerCobra = null;
+    const GRADE_COBRA_X = 40, GRADE_COBRA_Y = 24, CELULA_COBRA = 24;
+    let cobra = [{ x: 20, y: 12 }], direcao = { x: 1, y: 0 }, comida = { x: 28, y: 12 }, pontos = 0, timerCobra = null;
     let recordeCobra = +(localStorage.getItem("recordeCobrinha") || 0);
     $("recordeCobrinha").textContent = recordeCobra;
 
-    function novaComida() { do { comida = { x: Math.floor(Math.random() * GRADE_COBRA), y: Math.floor(Math.random() * GRADE_COBRA) }; } while (cobra.some(p => p.x === comida.x && p.y === comida.y)); }
+    function novaComida() { do { comida = { x: Math.floor(Math.random() * GRADE_COBRA_X), y: Math.floor(Math.random() * GRADE_COBRA_Y) }; } while (cobra.some(p => p.x === comida.x && p.y === comida.y)); }
 
     function desenharCobra(msg) {
       const c = $("telaCobrinha").getContext("2d");
       c.fillStyle = "#090C16";
-      c.fillRect(0, 0, 560, 560);
+      c.fillRect(0, 0, 960, 576);
       c.strokeStyle = "rgba(148,163,184,0.06)";
-      for (let i = 20; i < 560; i += 20) {
-        c.beginPath(); c.moveTo(i, 0); c.lineTo(i, 560); c.stroke();
-        c.beginPath(); c.moveTo(0, i); c.lineTo(560, i); c.stroke();
+      for (let i = CELULA_COBRA; i < 960; i += CELULA_COBRA) {
+        c.beginPath(); c.moveTo(i, 0); c.lineTo(i, 576); c.stroke();
+      }
+      for (let i = CELULA_COBRA; i < 576; i += CELULA_COBRA) {
+        c.beginPath(); c.moveTo(0, i); c.lineTo(960, i); c.stroke();
       }
       c.fillStyle = "#F43F5E";
       c.shadowColor = "#F43F5E";
       c.shadowBlur = 12;
       c.beginPath();
-      c.arc(comida.x * 20 + 10, comida.y * 20 + 10, 7.5, 0, Math.PI * 2);
+      c.arc(comida.x * CELULA_COBRA + 12, comida.y * CELULA_COBRA + 12, 9, 0, Math.PI * 2);
       c.fill();
       c.shadowBlur = 0;
 
       cobra.forEach((p, i) => {
         c.fillStyle = i === 0 ? "#22D3EE" : (i % 2 === 0 ? "#6366F1" : "#7C3AED");
         c.beginPath();
-        c.roundRect(p.x * 20 + 1.5, p.y * 20 + 1.5, 17, 17, 5);
+        c.roundRect(p.x * CELULA_COBRA + 2, p.y * CELULA_COBRA + 2, 20, 20, 6);
         c.fill();
         if (i === 0) {
           c.fillStyle = "#08090F";
-          c.fillRect(p.x * 20 + 6, p.y * 20 + 6, 3, 3);
-          c.fillRect(p.x * 20 + 12, p.y * 20 + 6, 3, 3);
+          c.fillRect(p.x * CELULA_COBRA + 7, p.y * CELULA_COBRA + 7, 4, 4);
+          c.fillRect(p.x * CELULA_COBRA + 14, p.y * CELULA_COBRA + 7, 4, 4);
         }
       });
 
       if (msg) {
         c.fillStyle = "rgba(8,9,15,0.78)";
-        c.fillRect(0, 242, 560, 76);
+        c.fillRect(0, 250, 960, 76);
         c.fillStyle = "#F4F6FB";
-        c.font = "700 20px Outfit, sans-serif";
+        c.font = "700 24px Outfit, sans-serif";
         c.textAlign = "center";
-        c.fillText(msg, 280, 287);
+        c.fillText(msg, 480, 297);
       }
     }
 
     function passoCobra() {
-      const cabeca = { x: (cobra[0].x + direcao.x + GRADE_COBRA) % GRADE_COBRA, y: (cobra[0].y + direcao.y + GRADE_COBRA) % GRADE_COBRA };
+      const cabeca = { x: (cobra[0].x + direcao.x + GRADE_COBRA_X) % GRADE_COBRA_X, y: (cobra[0].y + direcao.y + GRADE_COBRA_Y) % GRADE_COBRA_Y };
       if (cobra.some(p => p.x === cabeca.x && p.y === cabeca.y)) {
         clearInterval(timerCobra);
         timerCobra = null;
@@ -2494,7 +2496,7 @@
     }
 
     function iniciarCobrinha() {
-      cobra = [{ x: 14, y: 14 }];
+      cobra = [{ x: 20, y: 12 }];
       direcao = { x: 1, y: 0 };
       pontos = 0;
       $("pontosCobrinha").textContent = 0;
