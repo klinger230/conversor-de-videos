@@ -1756,6 +1756,20 @@
     import { FFmpeg } from "https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/esm/index.js";
     import { fetchFile, toBlobURL } from "https://unpkg.com/@ffmpeg/util@0.12.1/dist/esm/index.js";
 
+    // Worker do FFmpeg precisa ser same-origin: baixa o worker.js do unpkg,
+    // reescreve os imports relativos (./const.js, ./errors.js) para absolutos
+    // e entrega como blob URL. Sem isso o navegador bloqueia o Worker cross-origin.
+    async function classWorkerBlobURL() {
+      const base = "https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/esm/";
+      const r = await fetch(base + "worker.js");
+      if (!r.ok) throw new Error("worker-" + r.status);
+      let txt = await r.text();
+      txt = txt.replace(/from\s+["']\.\//g, 'from "' + base)
+               .replace(/import\s+["']\.\//g, 'import "' + base);
+      return URL.createObjectURL(new Blob([txt], { type: "text/javascript" }));
+    }
+
+
     const $ = id => document.getElementById(id);
 
     const escHtml = s => String(s == null ? "" : s)
@@ -2146,7 +2160,8 @@
         });
         await ffmpeg.load({
           coreURL: await toBlobURL(`${base}/ffmpeg-core.js`, "text/javascript"),
-          wasmURL: await toBlobURL(`${base}/ffmpeg-core.wasm`, "application/wasm")
+          wasmURL: await toBlobURL(`${base}/ffmpeg-core.wasm`, "application/wasm"),
+          classWorkerURL: await classWorkerBlobURL()
         });
         return ffmpeg;
       })();
