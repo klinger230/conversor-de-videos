@@ -661,6 +661,25 @@
       font-size: 12px;
       color: var(--text-secondary);
     }
+    .audio-faixa {
+      margin-top: 8px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 12.5px;
+      color: var(--text-secondary);
+    }
+    .audio-faixa select {
+      background: var(--surface-1);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 5px 8px;
+      font-size: 12.5px;
+      max-width: 100%;
+      cursor: pointer;
+    }
 
     .media-arrow {
       color: var(--cyan-bright);
@@ -2003,6 +2022,7 @@
     let ffmpeg = null;
     let carregando = null;
     let cancelado = false;
+    let ocupado = false; // convertendo/juntando agora
     let inicioConv = 0;
     let rotuloAtual = "";
     let logFFmpeg = []; // últimas linhas do motor, para explicar falhas
@@ -2111,16 +2131,21 @@
 
     async function adicionarArquivos(files) {
       if (!files || !files.length) return;
-      let novos = 0;
+      const novosItens = [];
       for (const f of files) {
         if (arquivos.some(a => a.file.name === f.name && a.file.size === f.size)) continue;
         const thumb = await gerarMiniatura(f);
-        arquivos.push({ file: f, thumb });
-        novos++;
+        const item = { file: f, thumb, faixasAudio: undefined, audioEscolhido: null, sondando: false };
+        arquivos.push(item);
+        novosItens.push(item);
       }
       renderLista();
-      if (novos) showToast(novos + " arquivo(s) adicionado(s) à fila");
+      if (novosItens.length) showToast(novosItens.length + " arquivo(s) adicionado(s) à fila");
       $("seletor").value = "";
+      // Descobre as faixas de áudio já na fila (filme/série pode ter
+      // português, espanhol, inglês...): o seletor aparece no cartão e o
+      // botão de converter só libera depois, para ele escolher antes.
+      novosItens.forEach(item => sondarAudio(item));
     }
 
     function renderLista() {
@@ -2140,6 +2165,7 @@
         const de = $("dropEmpty");
         de.addEventListener("click", () => $("seletor").click());
         de.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("seletor").click(); } });
+        atualizarBotoes();
         return;
       }
 
@@ -2150,12 +2176,21 @@
           ? `<img src="${a.thumb.url}" alt="">`
           : `<div class="audio-cover"><span class="eq-bars"><i></i><i></i><i></i></span><span class="mono" style="font-size:11px;font-weight:700">${escHtml(ext || "MÍDIA")}</span></div>`;
 
+        const audioHtml = a.sondando
+          ? `<div class="audio-faixa">Verificando faixas de áudio…</div>`
+          : (a.faixasAudio && a.faixasAudio.length > 1)
+            ? `<label class="audio-faixa">Áudio: <select data-audio="${i}" aria-label="Faixa de áudio de ${escHtml(a.file.name)}">${a.faixasAudio.map(f => `<option value="${f.indice}" ${f.indice === a.audioEscolhido ? "selected" : ""}>${escHtml(nomeFaixaAudio(f))} (faixa ${f.indice + 1})</option>`).join("")}</select></label>`
+            : (a.faixasAudio && a.faixasAudio.length === 1)
+              ? `<div class="audio-faixa">Áudio: ${escHtml(nomeFaixaAudio(a.faixasAudio[0]))}</div>`
+              : "";
+
         return `
           <div class="media-card">
             <div class="media-thumb">${thumbHtml}</div>
             <div class="media-info">
               <div class="media-name" title="${escHtml(a.file.name)}">${escHtml(a.file.name)}</div>
               <div class="media-meta">${escHtml(ext)} · ${fmtTam(a.file.size)}</div>
+              ${audioHtml}
             </div>
             <div class="media-arrow" aria-hidden="true">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
@@ -2186,6 +2221,18 @@
         arquivos.splice(idx, 1);
         renderLista();
       }));
+      $("lista").querySelectorAll("[data-audio]").forEach(sel => sel.addEventListener("change", () => {
+        const idx = +sel.dataset.audio;
+        if (arquivos[idx]) arquivos[idx].audioEscolhido = +sel.value;
+      }));
+      atualizarBotoes();
+    }
+
+    function atualizarBotoes() {
+      const sondando = arquivos.some(a => a.sondando);
+      $("btnConverter").disabled = ocupado || sondando;
+      $("btnJuntar").disabled = ocupado || sondando;
+      $("btnCancelar").disabled = !ocupado;
     }
 
     $("btnAddTop").addEventListener("click", () => $("seletor").click());
@@ -2230,17 +2277,136 @@
           const restante = pct > 0 ? decorrido / (pct / 100) - decorrido : 0;
           $("status").textContent = `${rotuloAtual} — ${pct}% | decorrido ${fmtTempo(decorrido)} | faltam ~${fmtTempo(restante)}`;
         });
-        await ffmpeg.load({
-          coreURL: await toBlobURL(`${base}/ffmpeg-core.js`, "text/javascript"),
-          wasmURL: await toBlobURL(`${base}/ffmpeg-core.wasm`, "application/wasm"),
-          classWorkerURL: await classWorkerBlobURL()
-        });
+        try {
+          await ffmpeg.load({
+            coreURL: await toBlobURL(`${base}/ffmpeg-core.js`, "text/javascript"),
+            wasmURL: await toBlobURL(`${base}/ffmpeg-core.wasm`, "application/wasm"),
+            classWorkerURL: await classWorkerBlobURL()
+          });
+        } catch (e) {
+          ffmpeg = null;
+          carregando = null;
+          throw e;
+        }
         return ffmpeg;
       })();
       return carregando;
     }
 
-    function argumentos(entrada, saida) {
+    /* Faixas de áudio: filme/série pode trazer português, espanhol e inglês
+       no mesmo arquivo. O core do FFmpeg.wasm não tem ffprobe, então a sonda
+       roda "ffmpeg -i arquivo" e lê as linhas "Stream #0:N(idioma): Audio:"
+       do log. Preferência: português, senão a faixa default, senão a 1ª.
+       Só UMA faixa é mapeada na conversão (0:a:N) — antes ia "0:a?" (todas)
+       e o player escolhia a primeira/default, que podia ser espanhol. */
+    const IDIOMAS_AUDIO = {
+      por: "Português", pt: "Português", pob: "Português", "pt-br": "Português",
+      spa: "Espanhol", es: "Espanhol", eng: "Inglês", en: "Inglês",
+      fra: "Francês", fre: "Francês", deu: "Alemão", ger: "Alemão",
+      ita: "Italiano", jpn: "Japonês", kor: "Coreano", zho: "Chinês",
+      chi: "Chinês", rus: "Russo", ara: "Árabe", hin: "Hindi",
+      nld: "Holandês", dut: "Holandês", pol: "Polonês", tur: "Turco"
+    };
+    function nomeFaixaAudio(f) {
+      const base = IDIOMAS_AUDIO[(f.idioma || "").toLowerCase()] || "";
+      const titulo = (f.titulo || "").trim();
+      const semAcento = t => t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+      const tituloSoIdioma = ["espanol", "spanish", "portugues", "portuguese", "ingles", "english", "frances", "french"].includes(semAcento(titulo));
+      if (base && titulo && !tituloSoIdioma && !semAcento(titulo).includes(semAcento(base))) return base + " — " + titulo;
+      return base || titulo || ("Faixa " + (f.indice + 1) + " (sem idioma)");
+    }
+    function analisarFaixasAudio(linhas) {
+      const faixas = [];
+      let atual = null;
+      for (const linha of linhas) {
+        const m = linha.match(/Stream #\d+:(\d+)(?:\(([^)]+)\))?(?:\[[^\]]*\])?: Audio:/);
+        if (m) {
+          atual = { indice: faixas.length, stream: +m[1], idioma: (m[2] || "").toLowerCase(), titulo: "", padrao: /\(default\)/.test(linha) };
+          faixas.push(atual);
+          continue;
+        }
+        if (/Stream #\d+:/.test(linha)) { atual = null; continue; }
+        if (atual) {
+          const t = linha.match(/^\s+title\s*:\s*(.+)$/i);
+          if (t) atual.titulo = t[1].trim();
+          const l = linha.match(/^\s+language\s*:\s*(\S+)/i);
+          if (l && !atual.idioma) atual.idioma = l[1].toLowerCase();
+        }
+      }
+      return faixas;
+    }
+    function faixaPreferida(faixas) {
+      if (!faixas || !faixas.length) return 0;
+      const pt = faixas.find(f => ["por", "pt", "pob", "pt-br"].includes(f.idioma) || /portugu/i.test(f.titulo || ""));
+      if (pt) return pt.indice;
+      const pad = faixas.find(f => f.padrao);
+      return pad ? pad.indice : 0;
+    }
+    function precisaSondar(file) {
+      if (file.type.startsWith("image")) return false;
+      if (file.type.startsWith("video") || file.type.startsWith("audio")) return true;
+      return /\.(mkv|mp4|m4v|mov|avi|webm|wmv|ts|m2ts|mpg|mpeg|flv|3gp|mp3|m4a|ogg|flac|wav)$/i.test(file.name);
+    }
+    let filaSonda = Promise.resolve();
+    let seqSonda = 0;
+    function sondarAudio(item) {
+      if (item.faixasAudio !== undefined) return Promise.resolve(item.faixasAudio);
+      if (!precisaSondar(item.file)) {
+        item.faixasAudio = [];
+        item.audioEscolhido = 0;
+        return Promise.resolve([]);
+      }
+      item.sondando = true;
+      atualizarBotoes();
+      const tarefa = filaSonda.then(async () => {
+        const ext = (item.file.name.split(".").pop() || "mp4").toLowerCase().replace(/[^a-z0-9]/g, "") || "mp4";
+        // Arquivo grande: sonda só o começo (o cabeçalho do MKV/MP4 lista
+        // todas as faixas) para não copiar o filme inteiro para a memória
+        // duas vezes. Se o começo não revelar faixa nenhuma, sonda inteiro.
+        const LIMITE_SONDA = 64 * 1024 * 1024;
+        const tentativas = item.file.size > LIMITE_SONDA
+          ? [item.file.slice(0, LIMITE_SONDA), item.file]
+          : [item.file];
+        try {
+          const ff = await garantirFFmpeg();
+          for (const parte of tentativas) {
+            const nome = "sonda" + (++seqSonda) + "." + ext;
+            const linhas = [];
+            const coletor = ({ message }) => linhas.push(message);
+            try {
+              await ff.writeFile(nome, await fetchFile(parte));
+              ff.on("log", coletor);
+              await ff.exec(["-hide_banner", "-i", nome]);
+            } finally {
+              if (ff.off) ff.off("log", coletor);
+              try { await ff.deleteFile(nome); } catch (_) {}
+            }
+            item.faixasAudio = analisarFaixasAudio(linhas);
+            if (item.faixasAudio.length) break;
+          }
+        } catch (_) {
+          item.faixasAudio = null; // sonda falhou: conversão usa a 1ª faixa
+        }
+        item.sondando = false;
+        if (item.audioEscolhido == null) item.audioEscolhido = faixaPreferida(item.faixasAudio);
+        renderLista();
+        if (!ocupado && $("status").textContent.startsWith("Baixando o motor"))
+          $("status").textContent = "Motor pronto. Confira a faixa de áudio no cartão e clique em Converter.";
+        return item.faixasAudio;
+      });
+      filaSonda = tarefa.catch(() => {});
+      return tarefa;
+    }
+    function faixaDoItem(item) {
+      const indice = item.audioEscolhido == null ? faixaPreferida(item.faixasAudio) : item.audioEscolhido;
+      const faixa = (item.faixasAudio || []).find(f => f.indice === indice);
+      return { indice, idioma: faixa && faixa.idioma && faixa.idioma !== "und" ? faixa.idioma : "" };
+    }
+    function metaAudio(idioma) {
+      return idioma ? ["-metadata:s:a:0", "language=" + idioma, "-disposition:a:0", "default"] : [];
+    }
+
+    function argumentos(entrada, saida, faixaAudio = 0, idiomaAudio = "") {
       const f = CODECS[formato];
       const args = ["-y"];
       const inicio = $("inicio").value.trim();
@@ -2248,6 +2414,12 @@
       if (inicio) args.push("-ss", inicio);
       args.push("-i", entrada);
       if (fim) args.push("-to", fim);
+      // Uma faixa de áudio só, a escolhida no cartão (nunca todas).
+      if (f.tipo === "audio") args.push("-map", "0:a:" + faixaAudio);
+      else {
+        args.push("-map", "0:v:0");
+        if (f.tipo === "video" && !$("semAudio").checked) args.push("-map", "0:a:" + faixaAudio + "?");
+      }
 
       const vel = parseFloat($("velocidade").value);
       const filtrosV = [], filtrosA = [];
@@ -2283,7 +2455,9 @@
           if (filtrosA.length) args.push("-af", filtrosA.join(","));
         }
         args.push(...f.extra);
+        if (!$("semAudio").checked) args.push(...metaAudio(idiomaAudio));
       }
+      if (f.tipo === "audio") args.push(...metaAudio(idiomaAudio));
       args.push(saida);
       return args;
     }
@@ -2300,24 +2474,26 @@
       const maxW = videoKbps >= 2500 ? 1280 : videoKbps >= 1200 ? 960 : videoKbps >= 600 ? 854 : 640;
       return { videoKbps, audioKbps, maxW };
     }
-    function argsWhats(entrada, saida, p) {
-      return ["-i", entrada, "-map", "0:v:0", "-map", "0:a?",
+    function argsWhats(entrada, saida, p, faixaAudio = 0, idiomaAudio = "") {
+      return ["-i", entrada, "-map", "0:v:0", "-map", "0:a:" + faixaAudio + "?",
         "-vf", "scale='trunc(min(" + p.maxW + ",iw)/2)*2':-2",
         "-c:v", "libx264", "-preset", "veryfast",
         "-b:v", p.videoKbps + "k", "-maxrate", p.videoKbps + "k", "-bufsize", (p.videoKbps * 2) + "k",
         "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", p.audioKbps + "k", "-ac", "2",
+        ...metaAudio(idiomaAudio),
         "-movflags", "+faststart", "-y", saida];
     }
-    function argsTiktok(entrada, saida, W, H) {
+    function argsTiktok(entrada, saida, W, H, faixaAudio = 0, idiomaAudio = "") {
       // Fundo borrado feito em miniatura e ampliado depois: mesmo visual,
       // muito menos memória/tempo no motor single-thread do navegador.
       const filtro = "[0:v]split[a][b];" +
         "[a]scale=" + (W / 4) + ":" + (H / 4) + ":force_original_aspect_ratio=increase,crop=" + (W / 4) + ":" + (H / 4) + ",gblur=sigma=12,scale=" + W + ":" + H + ",eq=brightness=-0.08[bg];" +
         "[b]scale=" + W + ":" + H + ":force_original_aspect_ratio=decrease:force_divisible_by=2[fg];" +
         "[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,format=yuv420p[v]";
-      return ["-i", entrada, "-filter_complex", filtro, "-map", "[v]", "-map", "0:a?",
+      return ["-i", entrada, "-filter_complex", filtro, "-map", "[v]", "-map", "0:a:" + faixaAudio + "?",
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
         "-c:a", "aac", "-b:a", "128k", "-ac", "2",
+        ...metaAudio(idiomaAudio),
         "-movflags", "+faststart", "-y", saida];
     }
     function lerDuracao(file) {
@@ -2450,9 +2626,8 @@
     }
 
     function travar(v) {
-      $("btnConverter").disabled = v;
-      $("btnJuntar").disabled = v;
-      $("btnCancelar").disabled = !v;
+      ocupado = v;
+      atualizarBotoes();
     }
 
     $("btnConverter").addEventListener("click", async () => {
@@ -2461,11 +2636,13 @@
       cancelado = false;
       limparErros();
       try {
+        await Promise.all(arquivos.map(item => sondarAudio(item)));
         const ff = await garantirFFmpeg();
         let ok = 0, falhas = 0;
         for (let i = 0; i < arquivos.length; i++) {
           if (cancelado) break;
           const { file } = arquivos[i];
+          const faixa = faixaDoItem(arquivos[i]);
           const entrada = "entrada" + i + "." + (file.name.split(".").pop() || "mp4");
           const saida = "saida" + i + "." + (modoEspecial ? "mp4" : formato);
           rotuloAtual = `Convertendo ${i + 1}/${arquivos.length}: ${file.name}`;
@@ -2486,21 +2663,21 @@
                 continue;
               }
               let plano = planoWhats(dur);
-              codigo = await ff.exec(argsWhats(entrada, saida, plano));
+              codigo = await ff.exec(argsWhats(entrada, saida, plano, faixa.indice, faixa.idioma));
               if (codigo === 0) {
                 const dados = await ff.readFile(saida);
                 if (dados.byteLength > LIMITE_WHATS) {
                   $("status").textContent = "Ficou um pouquinho acima de 60 MB; ajustando e tentando de novo…";
                   const fator = Math.max(0.5, (ALVO_BYTES / dados.byteLength) * 0.95);
                   plano = { videoKbps: Math.max(60, Math.floor(plano.videoKbps * fator)), audioKbps: plano.audioKbps, maxW: plano.maxW };
-                  codigo = await ff.exec(argsWhats(entrada, saida, plano));
+                  codigo = await ff.exec(argsWhats(entrada, saida, plano, faixa.indice, faixa.idioma));
                 }
               }
             } else if (modoEspecial) {
               const leve = modoEspecial === "tiktok720";
-              codigo = await ff.exec(argsTiktok(entrada, saida, leve ? 720 : 1080, leve ? 1280 : 1920));
+              codigo = await ff.exec(argsTiktok(entrada, saida, leve ? 720 : 1080, leve ? 1280 : 1920, faixa.indice, faixa.idioma));
             } else {
-              codigo = await ff.exec(argumentos(entrada, saida));
+              codigo = await ff.exec(argumentos(entrada, saida, faixa.indice, faixa.idioma));
             }
             if (codigo === 0) {
               const dados = await ff.readFile(saida);
@@ -2548,6 +2725,7 @@
       limparErros();
       logFFmpeg = [];
       try {
+        await Promise.all(arquivos.map(item => sondarAudio(item)));
         const ff = await garantirFFmpeg();
         const args = ["-y"], partes = [];
         let rotulos = "";
@@ -2555,12 +2733,14 @@
           const nome = "parte" + i + "." + (arquivos[i].file.name.split(".").pop() || "mp4");
           await ff.writeFile(nome, await fetchFile(arquivos[i].file));
           args.push("-i", nome);
-          partes.push(`[${i}:v]scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,fps=30,setsar=1[v${i}];[${i}:a]aresample=44100[a${i}]`);
+          const faixa = faixaDoItem(arquivos[i]);
+          partes.push(`[${i}:v]scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,fps=30,setsar=1[v${i}];[${i}:a:${faixa.indice}]aresample=44100[a${i}]`);
           rotulos += `[v${i}][a${i}]`;
         }
         const filtro = partes.join(";") + ";" + rotulos + `concat=n=${arquivos.length}:v=1:a=1[vout][aout]`;
         args.push("-filter_complex", filtro, "-map", "[vout]", "-map", "[aout]",
           "-c:v", "libx264", "-crf", "20", "-preset", "medium", "-c:a", "aac", "-b:a", "160k",
+          ...metaAudio(faixaDoItem(arquivos[0]).idioma),
           "-movflags", "+faststart", "videos_juntados.mp4");
         rotuloAtual = "Juntando vídeos";
         inicioConv = Date.now();
