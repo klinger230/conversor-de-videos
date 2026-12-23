@@ -1133,7 +1133,7 @@
 
     /* Cobrinha */
     #telaCobrinha {
-      width: min(400px, 100%);
+      width: min(560px, 100%);
       height: auto;
       aspect-ratio: 1 / 1;
       border-radius: var(--r-lg);
@@ -1565,7 +1565,9 @@
           <label for="preset">Preset rápido</label>
           <select id="preset">
             <option>Personalizado</option>
-            <option value="mp4|leve|720p">WhatsApp (MP4 leve 720p)</option>
+            <option value="especial|whatsapp">WhatsApp (caber em ~60 MB)</option>
+            <option value="especial|tiktok">TikTok / Reels (vertical 9:16)</option>
+            <option value="especial|tiktok720">TikTok / Reels leve (720×1280)</option>
             <option value="mp4|alta|1080p">YouTube (MP4 alta 1080p)</option>
             <option value="mp4|media|480p">Celular (MP4 480p)</option>
             <option value="mp4|alta|original">TV / Pen drive (MP4 alta)</option>
@@ -1689,7 +1691,7 @@
           <span class="game-stat-pill">Pontos: <b id="pontosCobrinha">0</b></span>
           <span class="game-stat-pill">Recorde: <b id="recordeCobrinha">0</b></span>
         </div>
-        <canvas id="telaCobrinha" width="400" height="400"></canvas>
+        <canvas id="telaCobrinha" width="560" height="560"></canvas>
         <div class="dpad" aria-label="Controles direcionais">
           <button type="button" class="dpad-btn dpad-up" data-dir="up" aria-label="Cima">▲</button>
           <button type="button" class="dpad-btn dpad-left" data-dir="left" aria-label="Esquerda">◀</button>
@@ -1893,6 +1895,8 @@
        FORMATOS, CATEGORIAS & CODECS (PRESERVADOS DO ORIGINAL)
        ======================================================================== */
     const FORMATOS = {
+      whatsapp: ["WhatsApp", "caber em ~60 MB", "Rede social"],
+      tiktok: ["TikTok/Reels", "vertical 9:16", "Rede social"],
       mp4: ["MP4", "H.264 · toca em tudo", "Vídeo"],
       mkv: ["MKV", "filmes e séries", "Vídeo"],
       webm: ["WEBM", "leve p/ web", "Vídeo"],
@@ -1912,7 +1916,8 @@
     };
 
     const CATEGORIAS = {
-      "Populares": ["mp4", "mkv", "avi", "mov", "mp3", "gif", "jpg", "png"],
+      "Populares": ["mp4", "whatsapp", "tiktok", "mkv", "avi", "mov", "mp3", "gif", "jpg", "png"],
+      "Redes sociais": ["whatsapp", "tiktok", "mp4", "gif"],
       "Vídeo": ["mp4", "mkv", "webm", "avi", "mov", "wmv", "gif"],
       "Áudio": ["mp3", "wav", "ogg", "flac", "m4a"],
       "Imagens": ["jpg", "png", "webp", "bmp"],
@@ -1943,6 +1948,7 @@
 
     let arquivos = [];
     let formato = "mp4";
+    let modoEspecial = null; // "whatsapp" | "tiktok" | "tiktok720"
     let categoria = "Populares";
     let ffmpeg = null;
     let carregando = null;
@@ -1986,6 +1992,8 @@
 
     function selecionarFormato(f) {
       formato = f;
+      modoEspecial = (f === "whatsapp" || f === "tiktok") ? f : null;
+      if (!modoEspecial) $("preset").selectedIndex = 0;
       $("fmtAtual").textContent = FORMATOS[f][0];
       renderFormatos();
       renderLista();
@@ -1993,7 +2001,16 @@
 
     $("preset").addEventListener("change", () => {
       const v = $("preset").value;
-      if (!v.includes("|")) return;
+      if (!v.includes("|")) { modoEspecial = null; return; }
+      if (v.startsWith("especial|")) {
+        modoEspecial = v.split("|")[1];
+        formato = modoEspecial === "whatsapp" ? "whatsapp" : "tiktok";
+        categoria = "Redes sociais";
+        $("fmtAtual").textContent = FORMATOS[formato][0];
+        renderAbas(); renderFormatos(); renderLista();
+        showToast("Preset aplicado: " + $("preset").selectedOptions[0].textContent);
+        return;
+      }
       const [f, q, r] = v.split("|");
       $("qualidade").value = q;
       $("resolucao").value = r;
@@ -2077,7 +2094,7 @@
 
       $("lista").innerHTML = '<div class="media-list">' + arquivos.map((a, i) => {
         const ext = (a.file.name.split(".").pop() || "").toUpperCase();
-        const outName = a.file.name.replace(/\.[^.]+$/, "") + "." + formato;
+        const outName = a.file.name.replace(/\.[^.]+$/, "") + (modoEspecial === "whatsapp" ? "-whatsapp.mp4" : modoEspecial ? "-vertical-9x16.mp4" : "." + formato);
         const thumbHtml = a.thumb.url
           ? `<img src="${a.thumb.url}" alt="">`
           : `<div class="audio-cover"><span class="eq-bars"><i></i><i></i><i></i></span><span class="mono" style="font-size:11px;font-weight:700">${escHtml(ext || "MÍDIA")}</span></div>`;
@@ -2213,6 +2230,56 @@
       return args;
     }
 
+
+    /* Modos WhatsApp (~60 MB) e TikTok/Reels 9:16 — lógica testada na página escondida */
+    const LIMITE_WHATS = 60000000;
+    const ALVO_BYTES = 57 * 1024 * 1024;
+    function planoWhats(duration) {
+      const totalKbps = Math.floor(ALVO_BYTES * 8 / duration / 1000);
+      let audioKbps = duration > 600 ? 64 : 96;
+      if (audioKbps > totalKbps * 0.3) audioKbps = Math.max(32, Math.floor(totalKbps * 0.25));
+      const videoKbps = Math.max(60, totalKbps - audioKbps);
+      const maxW = videoKbps >= 2500 ? 1280 : videoKbps >= 1200 ? 960 : videoKbps >= 600 ? 854 : 640;
+      return { videoKbps, audioKbps, maxW };
+    }
+    function argsWhats(entrada, saida, p) {
+      return ["-i", entrada, "-map", "0:v:0", "-map", "0:a?",
+        "-vf", "scale='trunc(min(" + p.maxW + ",iw)/2)*2':-2",
+        "-c:v", "libx264", "-preset", "veryfast",
+        "-b:v", p.videoKbps + "k", "-maxrate", p.videoKbps + "k", "-bufsize", (p.videoKbps * 2) + "k",
+        "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", p.audioKbps + "k", "-ac", "2",
+        "-movflags", "+faststart", "-y", saida];
+    }
+    function argsTiktok(entrada, saida, W, H) {
+      const filtro = "[0:v]split[a][b];" +
+        "[a]scale=" + W + ":" + H + ":force_original_aspect_ratio=increase,crop=" + W + ":" + H + ",gblur=sigma=40,eq=brightness=-0.08[bg];" +
+        "[b]scale=" + W + ":" + H + ":force_original_aspect_ratio=decrease:force_divisible_by=2[fg];" +
+        "[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,format=yuv420p[v]";
+      return ["-i", entrada, "-filter_complex", filtro, "-map", "[v]", "-map", "0:a?",
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+        "-c:a", "aac", "-b:a", "128k", "-ac", "2",
+        "-movflags", "+faststart", "-y", saida];
+    }
+    function lerDuracao(file) {
+      return new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(file);
+        const v = document.createElement("video");
+        const fim = (ok, val) => { URL.revokeObjectURL(url); ok ? resolve(val) : reject(new Error("sem-duracao")); };
+        const to = setTimeout(() => fim(false), 15000);
+        v.preload = "metadata";
+        v.onloadedmetadata = () => {
+          if (v.duration === Infinity) {
+            v.ondurationchange = () => { if (isFinite(v.duration)) { clearTimeout(to); fim(true, v.duration); } };
+            v.currentTime = 1e7;
+            setTimeout(() => { clearTimeout(to); isFinite(v.duration) && v.duration > 0 ? fim(true, v.duration) : fim(false); }, 3000);
+          } else if (isFinite(v.duration) && v.duration > 0) { clearTimeout(to); fim(true, v.duration); }
+          else { clearTimeout(to); fim(false); }
+        };
+        v.onerror = () => { clearTimeout(to); fim(false); };
+        v.src = url;
+      });
+    }
+
     function baixar(dados, nome) {
       const url = URL.createObjectURL(new Blob([dados]));
       const a = document.createElement("a");
@@ -2241,16 +2308,36 @@
           if (cancelado) break;
           const { file } = arquivos[i];
           const entrada = "entrada" + i + "." + (file.name.split(".").pop() || "mp4");
-          const saida = "saida" + i + "." + formato;
+          const saida = "saida" + i + "." + (modoEspecial ? "mp4" : formato);
           rotuloAtual = `Convertendo ${i + 1}/${arquivos.length}: ${file.name}`;
           inicioConv = Date.now();
           $("barra").style.width = "0%";
           $("pctLabel").textContent = "0%";
           $("status").textContent = rotuloAtual;
           await ff.writeFile(entrada, await fetchFile(file));
-          const codigo = await ff.exec(argumentos(entrada, saida));
+          let codigo;
+          if (modoEspecial === "whatsapp") {
+            const dur = await lerDuracao(file);
+            let plano = planoWhats(dur);
+            codigo = await ff.exec(argsWhats(entrada, saida, plano));
+            if (codigo === 0) {
+              const dados = await ff.readFile(saida);
+              if (dados.byteLength > LIMITE_WHATS) {
+                $("status").textContent = "Ficou um pouquinho acima de 60 MB; ajustando e tentando de novo…";
+                const fator = Math.max(0.5, (ALVO_BYTES / dados.byteLength) * 0.95);
+                plano = { videoKbps: Math.max(60, Math.floor(plano.videoKbps * fator)), audioKbps: plano.audioKbps, maxW: plano.maxW };
+                codigo = await ff.exec(argsWhats(entrada, saida, plano));
+              }
+            }
+          } else if (modoEspecial) {
+            const leve = modoEspecial === "tiktok720";
+            codigo = await ff.exec(argsTiktok(entrada, saida, leve ? 720 : 1080, leve ? 1280 : 1920));
+          } else {
+            codigo = await ff.exec(argumentos(entrada, saida));
+          }
           if (codigo === 0) {
-            baixar(await ff.readFile(saida), file.name.replace(/\.[^.]+$/, "") + "." + formato);
+            baixar(await ff.readFile(saida), file.name.replace(/\.[^.]+$/, "") +
+              (modoEspecial === "whatsapp" ? "-whatsapp.mp4" : modoEspecial ? "-vertical-9x16.mp4" : "." + formato));
             ok++;
           }
           try { await ff.deleteFile(entrada); await ff.deleteFile(saida); } catch (_) {}
@@ -2330,20 +2417,21 @@
     });
 
     /* Cobrinha */
-    let cobra = [{ x: 10, y: 10 }], direcao = { x: 1, y: 0 }, comida = { x: 14, y: 10 }, pontos = 0, timerCobra = null;
+    const GRADE_COBRA = 28;
+    let cobra = [{ x: 14, y: 14 }], direcao = { x: 1, y: 0 }, comida = { x: 20, y: 14 }, pontos = 0, timerCobra = null;
     let recordeCobra = +(localStorage.getItem("recordeCobrinha") || 0);
     $("recordeCobrinha").textContent = recordeCobra;
 
-    function novaComida() { comida = { x: Math.floor(Math.random() * 20), y: Math.floor(Math.random() * 20) }; }
+    function novaComida() { do { comida = { x: Math.floor(Math.random() * GRADE_COBRA), y: Math.floor(Math.random() * GRADE_COBRA) }; } while (cobra.some(p => p.x === comida.x && p.y === comida.y)); }
 
     function desenharCobra(msg) {
       const c = $("telaCobrinha").getContext("2d");
       c.fillStyle = "#090C16";
-      c.fillRect(0, 0, 400, 400);
+      c.fillRect(0, 0, 560, 560);
       c.strokeStyle = "rgba(148,163,184,0.06)";
-      for (let i = 20; i < 400; i += 20) {
-        c.beginPath(); c.moveTo(i, 0); c.lineTo(i, 400); c.stroke();
-        c.beginPath(); c.moveTo(0, i); c.lineTo(400, i); c.stroke();
+      for (let i = 20; i < 560; i += 20) {
+        c.beginPath(); c.moveTo(i, 0); c.lineTo(i, 560); c.stroke();
+        c.beginPath(); c.moveTo(0, i); c.lineTo(560, i); c.stroke();
       }
       c.fillStyle = "#F43F5E";
       c.shadowColor = "#F43F5E";
@@ -2367,16 +2455,16 @@
 
       if (msg) {
         c.fillStyle = "rgba(8,9,15,0.78)";
-        c.fillRect(0, 162, 400, 76);
+        c.fillRect(0, 242, 560, 76);
         c.fillStyle = "#F4F6FB";
         c.font = "700 20px Outfit, sans-serif";
         c.textAlign = "center";
-        c.fillText(msg, 200, 207);
+        c.fillText(msg, 280, 287);
       }
     }
 
     function passoCobra() {
-      const cabeca = { x: (cobra[0].x + direcao.x + 20) % 20, y: (cobra[0].y + direcao.y + 20) % 20 };
+      const cabeca = { x: (cobra[0].x + direcao.x + GRADE_COBRA) % GRADE_COBRA, y: (cobra[0].y + direcao.y + GRADE_COBRA) % GRADE_COBRA };
       if (cobra.some(p => p.x === cabeca.x && p.y === cabeca.y)) {
         clearInterval(timerCobra);
         timerCobra = null;
@@ -2398,7 +2486,7 @@
     }
 
     function iniciarCobrinha() {
-      cobra = [{ x: 10, y: 10 }];
+      cobra = [{ x: 14, y: 14 }];
       direcao = { x: 1, y: 0 };
       pontos = 0;
       $("pontosCobrinha").textContent = 0;
