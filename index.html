@@ -1809,6 +1809,7 @@
           </span>
           <span class="brand-name">Mídia<span>Livre</span></span>
         </a>
+        <div class="footer-credit">versão 23/12 · áudio PT (2)</div>
         <div class="footer-credit">Feito pelo Klinger · <a href="https://klingersa.com.br/" target="_blank" rel="noopener">klingersa.com.br</a></div>
       </div>
 
@@ -1823,8 +1824,27 @@
 
   <div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="true"></div>
 
+  <script>
+    // Anti-cache: se o servidor já tem versão mais nova que a desta página
+    // (cache do navegador/GitHub Pages), recarrega uma vez com ?v= nova.
+    (function () {
+      var atual = "2026-12-23-audio-pt2";
+      try {
+        fetch(location.pathname + "?ts=" + Date.now(), { cache: "no-store" })
+          .then(function (r) { return r.text(); })
+          .then(function (html) {
+            var m = html.match(/VERSAO_SITE = "([^"]+)"/);
+            if (m && m[1] !== atual && sessionStorage.getItem("recarregou-" + m[1]) !== "1") {
+              sessionStorage.setItem("recarregou-" + m[1], "1");
+              location.replace(location.pathname + "?v=" + encodeURIComponent(m[1]));
+            }
+          }).catch(function () {});
+      } catch (_) {}
+    })();
+  </script>
   <script type="module">
     import { FFmpeg } from "https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/esm/index.js";
+    const VERSAO_SITE = "2026-12-23-audio-pt2";
     import { fetchFile, toBlobURL } from "https://unpkg.com/@ffmpeg/util@0.12.1/dist/esm/index.js";
 
     // Worker do FFmpeg precisa ser same-origin: baixa o worker.js do unpkg,
@@ -2182,7 +2202,12 @@
             ? `<label class="audio-faixa">Áudio: <select data-audio="${i}" aria-label="Faixa de áudio de ${escHtml(a.file.name)}">${a.faixasAudio.map(f => `<option value="${f.indice}" ${f.indice === a.audioEscolhido ? "selected" : ""}>${escHtml(nomeFaixaAudio(f))} (faixa ${f.indice + 1})</option>`).join("")}</select></label>`
             : (a.faixasAudio && a.faixasAudio.length === 1)
               ? `<div class="audio-faixa">Áudio: ${escHtml(nomeFaixaAudio(a.faixasAudio[0]))}</div>`
-              : "";
+              : (a.faixasAudio === null)
+                ? `<div class="audio-faixa">⚠ Não consegui verificar as faixas de áudio deste arquivo.</div>`
+                : "";
+        const avisoAudio = (a.faixasAudio && a.faixasAudio.length > 1 && !a.faixasAudio.some(ehPortugues))
+          ? `<div class="audio-faixa">⚠ Não identifiquei português — confira a faixa de áudio acima antes de converter.</div>`
+          : "";
 
         return `
           <div class="media-card">
@@ -2190,7 +2215,7 @@
             <div class="media-info">
               <div class="media-name" title="${escHtml(a.file.name)}">${escHtml(a.file.name)}</div>
               <div class="media-meta">${escHtml(ext)} · ${fmtTam(a.file.size)}</div>
-              ${audioHtml}
+              ${audioHtml}${avisoAudio}
             </div>
             <div class="media-arrow" aria-hidden="true">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
@@ -2313,13 +2338,14 @@
       const semAcento = t => t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
       const tituloSoIdioma = ["espanol", "spanish", "portugues", "portuguese", "ingles", "english", "frances", "french"].includes(semAcento(titulo));
       if (base && titulo && !tituloSoIdioma && !semAcento(titulo).includes(semAcento(base))) return base + " — " + titulo;
+      if (!base && /dublado/.test(semAcento(titulo))) return "Dublado (português)";
       return base || titulo || ("Faixa " + (f.indice + 1) + " (sem idioma)");
     }
     function analisarFaixasAudio(linhas) {
       const faixas = [];
       let atual = null;
       for (const linha of linhas) {
-        const m = linha.match(/Stream #\d+:(\d+)(?:\(([^)]+)\))?(?:\[[^\]]*\])?: Audio:/);
+        const m = linha.match(/Stream #\d+:(\d+)(?:\[[^\]]*\])?(?:\(([^)]+)\))?(?:\[[^\]]*\])?: Audio:/);
         if (m) {
           atual = { indice: faixas.length, stream: +m[1], idioma: (m[2] || "").toLowerCase(), titulo: "", padrao: /\(default\)/.test(linha) };
           faixas.push(atual);
@@ -2327,17 +2353,26 @@
         }
         if (/Stream #\d+:/.test(linha)) { atual = null; continue; }
         if (atual) {
-          const t = linha.match(/^\s+title\s*:\s*(.+)$/i);
-          if (t) atual.titulo = t[1].trim();
+          const t = linha.match(/^\s+(?:title|handler_name)\s*:\s*(.+)$/i);
+          if (t && !/^(soundhandler|videohandler|handler)$/i.test(t[1].trim())) atual.titulo = t[1].trim();
           const l = linha.match(/^\s+language\s*:\s*(\S+)/i);
           if (l && !atual.idioma) atual.idioma = l[1].toLowerCase();
         }
       }
       return faixas;
     }
+    function semAcentoTxt(t) { return (t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); }
+    function ehPortugues(f) {
+      const id = (f.idioma || "").toLowerCase().replace("_", "-");
+      if (["por", "pt", "pob", "pt-br", "por-br"].includes(id)) return true;
+      return /portugu|dublado|pt-?br|brazilian|brasil/.test(semAcentoTxt(f.titulo));
+    }
+    function faixaIdentificada(f) {
+      return (f.idioma && f.idioma !== "und") || !!(f.titulo || "").trim();
+    }
     function faixaPreferida(faixas) {
       if (!faixas || !faixas.length) return 0;
-      const pt = faixas.find(f => ["por", "pt", "pob", "pt-br"].includes(f.idioma) || /portugu/i.test(f.titulo || ""));
+      const pt = faixas.find(f => ehPortugues(f));
       if (pt) return pt.indice;
       const pad = faixas.find(f => f.padrao);
       return pad ? pad.indice : 0;
@@ -2382,7 +2417,10 @@
               try { await ff.deleteFile(nome); } catch (_) {}
             }
             item.faixasAudio = analisarFaixasAudio(linhas);
-            if (item.faixasAudio.length) break;
+            // Só aceita a sonda parcial se achou faixas E algum idioma/título;
+            // senão sonda o arquivo inteiro (cabeçalho pode estar no fim).
+            if (item.faixasAudio.length && item.faixasAudio.some(faixaIdentificada)) break;
+            if (item.faixasAudio.length && parte === item.file) break;
           }
         } catch (_) {
           item.faixasAudio = null; // sonda falhou: conversão usa a 1ª faixa
