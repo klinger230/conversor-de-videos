@@ -1015,6 +1015,26 @@
     .control-note { font-size: 12.5px; color: var(--text-muted); }
     .control-btns { display: flex; gap: 10px; flex-wrap: wrap; }
 
+    /* Downloads prontos: botão visível por arquivo convertido */
+    .downloads-prontos { display: none; flex-direction: column; gap: 10px; }
+    .downloads-prontos.tem-itens { display: flex; }
+    .downloads-titulo { font-size: 13.5px; font-weight: 700; color: var(--text-primary, inherit); }
+    .download-item { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .btn-download {
+      display: inline-flex; align-items: center; gap: 8px;
+      min-height: 48px; padding: 10px 18px; border-radius: var(--r-md);
+      background: linear-gradient(90deg, #059669, #10B981); color: #FFFFFF;
+      font-size: 15px; font-weight: 700; text-decoration: none;
+      box-shadow: 0 6px 18px rgba(16, 185, 129, 0.35);
+      max-width: 100%; overflow-wrap: anywhere; text-align: left;
+    }
+    .btn-download:hover { filter: brightness(1.08); }
+    .download-remover {
+      width: 36px; height: 36px; border-radius: 50%; cursor: pointer;
+      border: 1px solid var(--border); background: var(--surface-2);
+      color: var(--text-muted); font-size: 16px; line-height: 1; flex: none;
+    }
+
     /* Botões com Ripple & Shimmer */
     .btn {
       position: relative;
@@ -1666,7 +1686,7 @@
         <div id="barra" class="progress-fill"></div>
       </div>
       <div class="control-actions">
-        <span class="control-note">O arquivo convertido é baixado automaticamente ao terminar.</span>
+        <span class="control-note">O arquivo convertido baixa automaticamente ao terminar — e o botão verde de baixar fica aqui embaixo, caso precise clicar de novo.</span>
         <div class="control-btns">
           <button type="button" class="btn btn-danger" id="btnCancelar" disabled>Cancelar</button>
           <button type="button" class="btn btn-secondary" id="btnJuntar">Juntar vídeos num só</button>
@@ -1675,6 +1695,10 @@
             Converter agora
           </button>
         </div>
+      </div>
+      <div class="downloads-prontos" id="downloadsProntos" aria-live="polite">
+        <span class="downloads-titulo">Pronto! Se o download não começou sozinho, clica no botão verde:</span>
+        <div id="downloadsLista"></div>
       </div>
     </section>
 
@@ -2288,15 +2312,64 @@
       });
     }
 
+    const TIPOS_MIME = {
+      mp4: "video/mp4", webm: "video/webm", mkv: "video/x-matroska",
+      mov: "video/quicktime", avi: "video/x-msvideo", wmv: "video/x-ms-wmv",
+      gif: "image/gif", mp3: "audio/mpeg", wav: "audio/wav", ogg: "audio/ogg",
+      flac: "audio/flac", m4a: "audio/mp4", jpg: "image/jpeg", jpeg: "image/jpeg",
+      png: "image/png", webp: "image/webp", bmp: "image/bmp"
+    };
+    function tamanhoLegivel(bytes) {
+      if (!bytes) return "";
+      if (bytes < 1024 * 1024) return " (" + Math.max(1, Math.round(bytes / 1024)) + " KB)";
+      return " (" + (bytes / (1024 * 1024)).toFixed(1).replace(".", ",") + " MB)";
+    }
     function baixar(dados, nome) {
-      const url = URL.createObjectURL(new Blob([dados]));
+      const ext = (nome.split(".").pop() || "").toLowerCase();
+      const tipo = TIPOS_MIME[ext] || "application/octet-stream";
+      const blob = new Blob([dados], { type: tipo });
+      const url = URL.createObjectURL(blob);
+
+      // Botão visível e permanente (um por arquivo): se o download
+      // automático falhar, ele clica aqui. A URL NÃO é revogada em
+      // poucos segundos — fica viva enquanto o botão estiver na tela;
+      // só é liberada se ele remover o item no ×.
+      const caixa = $("downloadsProntos");
+      const lista = $("downloadsLista");
+      if (caixa && lista) {
+        const item = document.createElement("div");
+        item.className = "download-item";
+        const link = document.createElement("a");
+        link.className = "btn-download";
+        link.href = url;
+        link.download = nome;
+        link.textContent = "⬇ Baixar " + nome + tamanhoLegivel(blob.size);
+        const remover = document.createElement("button");
+        remover.type = "button";
+        remover.className = "download-remover";
+        remover.textContent = "×";
+        remover.title = "Remover este download da lista";
+        remover.setAttribute("aria-label", "Remover " + nome + " da lista de downloads");
+        remover.addEventListener("click", () => {
+          URL.revokeObjectURL(url);
+          item.remove();
+          if (!lista.children.length) caixa.classList.remove("tem-itens");
+        });
+        item.appendChild(link);
+        item.appendChild(remover);
+        lista.appendChild(item);
+        caixa.classList.add("tem-itens");
+        item.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+
+      // Tentativa automática com a MESMA url do botão (sem revogar cedo:
+      // arquivo grande precisa da url viva até o navegador pegar tudo).
       const a = document.createElement("a");
       a.href = url;
       a.download = nome;
       document.body.appendChild(a);
       a.click();
       a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
     }
 
     function travar(v) {
